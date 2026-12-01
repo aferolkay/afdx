@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-#include "NetworkStatistics.h"
+#include "statistics/NetworkStatistics.h"
 namespace afdx {
 
 NetworkStatistics *NetworkStatistics::instance_ = nullptr;

@@ -9,9 +9,9 @@
 #define __MESSAGESOURCE_H__
 
 #include "AFDXDefs.h"
-#include "SubsystemMessage_m.h"
+#include "messages/SubsystemMessage_m.h"
 #include "Source.h"
-#include "NetworkStatistics.h"
+#include "statistics/NetworkStatistics.h"
 
 using namespace queueing;
 namespace afdx {

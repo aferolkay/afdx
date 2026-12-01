@@ -5,7 +5,7 @@
 //
 
 #include "RedundancyController.h"
-#include "AFDXMessage_m.h"
+#include "messages/AFDXMessage_m.h"
 
 #define APPLY_FAULTY_PACKET_TEST    0
 

@@ -18,8 +18,8 @@
 #include "Job.h"
 
 #ifdef AFDX_PQ
-#include "NetworkStatistics.h"
-#include "AFDXMessage_m.h"
+#include "statistics/NetworkStatistics.h"
+#include "messages/AFDXMessage_m.h"
 #endif
 
 #ifdef AFDX_PQ

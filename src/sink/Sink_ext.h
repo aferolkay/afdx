@@ -10,8 +10,8 @@
 
 #include "Sink.h"
 #include "AFDXDefs.h"
-#include "AFDXMessage_m.h"
-#include "NetworkStatistics.h"
+#include "messages/AFDXMessage_m.h"
+#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 

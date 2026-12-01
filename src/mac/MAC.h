@@ -10,8 +10,8 @@
 
 #include "IServer.h"
 #include "SelectionStrategies.h"
-#include "NetworkStatistics.h"
-#include "AFDXMessage_m.h"
+#include "statistics/NetworkStatistics.h"
+#include "messages/AFDXMessage_m.h"
 namespace afdx {
 
 /**

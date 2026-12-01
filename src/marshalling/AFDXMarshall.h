@@ -8,9 +8,9 @@
 #define AFDXMARSHALL_H_
 
 #include "AFDXDefs.h"
-#include "AFDXMessage_m.h"
-#include "SubsystemMessage_m.h"
-#include "NetworkStatistics.h"
+#include "messages/AFDXMessage_m.h"
+#include "messages/SubsystemMessage_m.h"
+#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 

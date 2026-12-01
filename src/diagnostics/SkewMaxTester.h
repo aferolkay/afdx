@@ -8,7 +8,7 @@
 #define __AFDX_SKEWMAXTESTER_H_
 
 #include <omnetpp.h>
-#include "AFDXMessage_m.h"
+#include "messages/AFDXMessage_m.h"
 
 using namespace omnetpp;
 

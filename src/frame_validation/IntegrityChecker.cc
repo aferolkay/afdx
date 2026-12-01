@@ -6,7 +6,7 @@
 //
 
 #include "IntegrityChecker.h"
-#include "AFDXMessage_m.h"
+#include "messages/AFDXMessage_m.h"
 
 namespace afdx {
 

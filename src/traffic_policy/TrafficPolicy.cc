@@ -11,7 +11,7 @@
  * In this model byte-based is applied. ACi is decreased as received frame's size each, not Smax.
  * */
 #include "TrafficPolicy.h"
-#include "AFDXMessage_m.h"
+#include "messages/AFDXMessage_m.h"
 
 namespace afdx {
 

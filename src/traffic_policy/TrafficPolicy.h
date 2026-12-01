@@ -12,7 +12,7 @@
 #include <map>
 
 #include "AFDXDefs.h"
-#include "NetworkStatistics.h"
+#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 

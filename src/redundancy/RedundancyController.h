@@ -8,7 +8,7 @@
 #define __REDUNDANCYCONTROLLER_H__
 
 #include "AFDXDefs.h"
-#include "NetworkStatistics.h"
+#include "statistics/NetworkStatistics.h"
 #include <map>
 
 namespace afdx {
