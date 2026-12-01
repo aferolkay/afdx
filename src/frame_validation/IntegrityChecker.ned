@@ -5,7 +5,7 @@
 //
 
 
-package afdx;
+package afdx.frame_validation;
 
 //
 // Checks the integrity and sequence number of a received frame

@@ -14,7 +14,7 @@ import afdx.sink.Sink_ext;
 import afdx.source.Source_ext;
 import afdx.mac.MAC;
 import afdx.redundancy.RedundancyChecker;
-import afdx.IntegrityChecker;
+import afdx.frame_validation.IntegrityChecker;
 import afdx.PassiveQueue;
 import afdx.RegulatorLogic;
 import afdx.redundancy.RedundancyController;

@@ -33,14 +33,14 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 # Object files for local .cc, .msg and .sm files
 OBJS = \
     $O/ConnDef.o \
-    $O/FrameFilter.o \
-    $O/IntegrityChecker.o \
     $O/NetworkStatistics.o \
     $O/PassiveQueue.o \
     $O/RegulatorLogic.o \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
     $O/VLRouter.o \
+    $O/frame_validation/FrameFilter.o \
+    $O/frame_validation/IntegrityChecker.o \
     $O/mac/MAC.o \
     $O/marshalling/AFDXMarshall.o \
     $O/redundancy/RedundancyChecker.o \
