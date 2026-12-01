@@ -38,7 +38,6 @@ OBJS = \
     $O/RegulatorLogic.o \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
-    $O/VLRouter.o \
     $O/frame_validation/FrameFilter.o \
     $O/frame_validation/IntegrityChecker.o \
     $O/mac/MAC.o \
@@ -47,6 +46,7 @@ OBJS = \
     $O/redundancy/RedundancyController.o \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
+    $O/switching/VLRouter.o \
     $O/AFDXMessage_m.o \
     $O/SubsystemMessage_m.o
 
