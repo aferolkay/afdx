@@ -2,7 +2,7 @@
 # OMNeT++/OMNEST Makefile for afdx
 #
 # This file was generated with the command:
-#  opp_makemake -f --deep -KQUEUEINGLIB_PROJ=../third_party/queueinglib -DQUEUEING_IMPORT -I$(QUEUEINGLIB_PROJ) -L$(QUEUEINGLIB_PROJ) -lqueueinglib$(D)
+#  opp_makemake -f --deep -KQUEUEINGLIB_PROJ=../third_party/queueinglib -DQUEUEING_IMPORT -I$(QUEUEINGLIB_PROJ) -L$(QUEUEINGLIB_PROJ) -lqueueinglib$(D) -I.
 #
 
 # Name of target to be created (-o option)
@@ -17,7 +17,7 @@ USERIF_LIBS = $(ALL_ENV_LIBS) # that is, $(QTENV_LIBS) $(CMDENV_LIBS)
 #USERIF_LIBS = $(QTENV_LIBS)
 
 # C++ include paths (with -I)
-INCLUDE_PATH = -I$(QUEUEINGLIB_PROJ)
+INCLUDE_PATH = -I$(QUEUEINGLIB_PROJ) -I.
 
 # Additional object and library files to link with
 EXTRA_OBJS =
@@ -32,7 +32,6 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 
 # Object files for local .cc, .msg and .sm files
 OBJS = \
-    $O/AFDXMarshall.o \
     $O/ConnDef.o \
     $O/FrameFilter.o \
     $O/IntegrityChecker.o \
@@ -47,6 +46,7 @@ OBJS = \
     $O/Source_ext.o \
     $O/TrafficPolicy.o \
     $O/VLRouter.o \
+    $O/marshalling/AFDXMarshall.o \
     $O/AFDXMessage_m.o \
     $O/SubsystemMessage_m.o
 

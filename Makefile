@@ -25,7 +25,8 @@ makefiles:
 		-DQUEUEING_IMPORT \
 		'-I$$(QUEUEINGLIB_PROJ)' \
 		'-L$$(QUEUEINGLIB_PROJ)' \
-		'-lqueueinglib$$(D)'
+		'-lqueueinglib$$(D)' \
+		'-I.'
 
 checkmakefiles:
 	@if [ ! -f src/Makefile ]; then \

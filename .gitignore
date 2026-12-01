@@ -1047,5 +1047,5 @@ dkms.conf
 *.a
 *_m.cc
 *_m.h
-afdx/src/Makefile
 *.anf
+src/afdx_dbg
