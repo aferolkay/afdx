@@ -5,13 +5,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-package afdx;
+package afdx.end_system;
 
 import ned.DatarateChannel;
 import afdx.Cable;
 import afdx.marshalling.AFDXMarshall;
 import afdx.sink.Sink_ext;
 import afdx.source.Source_ext;
+import afdx.MAC;
+import afdx.RedundancyChecker;
+import afdx.IntegrityChecker;
+import afdx.PassiveQueue;
+import afdx.RegulatorLogic;
+import afdx.RedundancyController;
+
 //
 // This module represents an EndSystem device in an AFDX network. It has two 
 // separate ethernet interfaces which should be attached to different networks

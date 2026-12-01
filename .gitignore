@@ -1048,4 +1048,4 @@ dkms.conf
 *_m.cc
 *_m.h
 *.anf
-src/afdx_dbg
+/src/afdx_dbg

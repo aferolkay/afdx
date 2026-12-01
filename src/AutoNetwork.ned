@@ -8,6 +8,7 @@ import afdx.Switch;
 import afdx.Cable;
 import afdx.ConnDef;
 import afdx.switching.Switch;
+import afdx.end_system.EndSystem;
 
 package afdx;
 
