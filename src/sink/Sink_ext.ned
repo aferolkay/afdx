@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-package afdx;
+package afdx.sink;
 
 import org.omnetpp.queueing.Sink;
 

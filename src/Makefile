@@ -41,12 +41,12 @@ OBJS = \
     $O/RedundancyChecker.o \
     $O/RedundancyController.o \
     $O/RegulatorLogic.o \
-    $O/Sink_ext.o \
     $O/SkewMaxTester.o \
     $O/Source_ext.o \
     $O/TrafficPolicy.o \
     $O/VLRouter.o \
     $O/marshalling/AFDXMarshall.o \
+    $O/sink/Sink_ext.o \
     $O/AFDXMessage_m.o \
     $O/SubsystemMessage_m.o
 
