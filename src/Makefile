@@ -37,14 +37,14 @@ OBJS = \
     $O/IntegrityChecker.o \
     $O/NetworkStatistics.o \
     $O/PassiveQueue.o \
-    $O/RedundancyChecker.o \
-    $O/RedundancyController.o \
     $O/RegulatorLogic.o \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
     $O/VLRouter.o \
     $O/mac/MAC.o \
     $O/marshalling/AFDXMarshall.o \
+    $O/redundancy/RedundancyChecker.o \
+    $O/redundancy/RedundancyController.o \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
     $O/AFDXMessage_m.o \

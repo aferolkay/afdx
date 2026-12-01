@@ -5,7 +5,7 @@
 //
 
 
-package afdx;
+package afdx.redundancy;
 
 //
 // TODO auto-generated module

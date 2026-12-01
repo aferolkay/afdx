@@ -13,11 +13,11 @@ import afdx.marshalling.AFDXMarshall;
 import afdx.sink.Sink_ext;
 import afdx.source.Source_ext;
 import afdx.mac.MAC;
-import afdx.RedundancyChecker;
+import afdx.redundancy.RedundancyChecker;
 import afdx.IntegrityChecker;
 import afdx.PassiveQueue;
 import afdx.RegulatorLogic;
-import afdx.RedundancyController;
+import afdx.redundancy.RedundancyController;
 
 //
 // This module represents an EndSystem device in an AFDX network. It has two 
