@@ -1,61 +1,65 @@
 #
-# OMNeT++/OMNEST Makefile for $(LIB_PREFIX)queueinglib
+# OMNeT++/OMNEST Makefile for afdx
 #
 # This file was generated with the command:
-#  opp_makemake --make-so -f -pQUEUEING -S -I.
+#  opp_makemake -f --deep -KQUEUEINGLIB_PROJ=../third_party/queueinglib -DQUEUEING_IMPORT -I$(QUEUEINGLIB_PROJ) -L$(QUEUEINGLIB_PROJ) -lqueueinglib$(D)
 #
 
 # Name of target to be created (-o option)
 TARGET_DIR = .
-TARGET_NAME = $(LIB_PREFIX)queueinglib$(D)
-TARGET = $(TARGET_NAME)$(SHARED_LIB_SUFFIX)
-TARGET_IMPLIB = $(TARGET_NAME)$(IMPLIB_SUFFIX)
-TARGET_IMPDEF = $(TARGET_NAME)$(IMPDEF_SUFFIX)
+TARGET_NAME = afdx$(D)
+TARGET = $(TARGET_NAME)$(EXE_SUFFIX)
 TARGET_FILES = $(TARGET_DIR)/$(TARGET)
 
+# User interface (uncomment one) (-u option)
+USERIF_LIBS = $(ALL_ENV_LIBS) # that is, $(QTENV_LIBS) $(CMDENV_LIBS)
+#USERIF_LIBS = $(CMDENV_LIBS)
+#USERIF_LIBS = $(QTENV_LIBS)
+
 # C++ include paths (with -I)
-INCLUDE_PATH = -I.
+INCLUDE_PATH = -I$(QUEUEINGLIB_PROJ)
 
 # Additional object and library files to link with
 EXTRA_OBJS =
 
 # Additional libraries (-L, -l options)
-LIBS =
+LIBS = $(LDFLAG_LIBPATH)$(QUEUEINGLIB_PROJ)  -lqueueinglib$(D)
 
 # Output directory
-PROJECT_OUTPUT_DIR = out
-PROJECTRELATIVE_PATH =
+PROJECT_OUTPUT_DIR = ../out
+PROJECTRELATIVE_PATH = src
 O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 
 # Object files for local .cc, .msg and .sm files
 OBJS = \
-    $O/Allocate.o \
-    $O/Classifier.o \
-    $O/Clone.o \
-    $O/Deallocate.o \
-    $O/Delay.o \
-    $O/Fork.o \
-    $O/Job.o \
-    $O/JobList.o \
-    $O/Join.o \
-    $O/Merge.o \
+    $O/AFDXMarshall.o \
+    $O/ConnDef.o \
+    $O/FrameFilter.o \
+    $O/IntegrityChecker.o \
+    $O/MAC.o \
+    $O/NetworkStatistics.o \
     $O/PassiveQueue.o \
-    $O/Queue.o \
-    $O/ResourceBasedQueue.o \
-    $O/ResourcePool.o \
-    $O/Router.o \
-    $O/SelectionStrategies.o \
-    $O/Server.o \
-    $O/Sink.o \
-    $O/Source.o \
-    $O/Job_m.o
+    $O/RedundancyChecker.o \
+    $O/RedundancyController.o \
+    $O/RegulatorLogic.o \
+    $O/Sink_ext.o \
+    $O/SkewMaxTester.o \
+    $O/Source_ext.o \
+    $O/TrafficPolicy.o \
+    $O/VLRouter.o \
+    $O/AFDXMessage_m.o \
+    $O/SubsystemMessage_m.o
 
 # Message files
 MSGFILES = \
-    Job.msg
+    AFDXMessage.msg \
+    SubsystemMessage.msg
 
 # SM files
 SMFILES =
+
+# Other makefile variables (-K)
+QUEUEINGLIB_PROJ=../third_party/queueinglib
 
 #------------------------------------------------------------------------------
 
@@ -74,10 +78,13 @@ endif
 include $(CONFIGFILE)
 
 # Simulation kernel and user interface libraries
-OMNETPP_LIBS = -loppenvir$D $(KERNEL_LIBS) $(SYS_LIBS)
+OMNETPP_LIBS = $(OPPMAIN_LIB) $(USERIF_LIBS) $(KERNEL_LIBS) $(SYS_LIBS)
+ifneq ($(PLATFORM),win32)
+LIBS += -Wl,-rpath,$(abspath $(QUEUEINGLIB_PROJ))
+endif
 
-COPTS = $(CFLAGS) $(IMPORT_DEFINES) -DQUEUEING_EXPORT $(INCLUDE_PATH) -I$(OMNETPP_INCL_DIR)
-MSGCOPTS = $(INCLUDE_PATH) -PQUEUEING_API
+COPTS = $(CFLAGS) $(IMPORT_DEFINES) -DQUEUEING_IMPORT $(INCLUDE_PATH) -I$(OMNETPP_INCL_DIR)
+MSGCOPTS = $(INCLUDE_PATH)
 SMCOPTS =
 
 # we want to recompile everything if COPTS changes,
@@ -89,24 +96,8 @@ ifneq ("$(COPTS)","$(shell cat $(COPTS_FILE) 2>/dev/null || echo '')")
   $(file >$(COPTS_FILE),$(COPTS))
 endif
 
-# On Windows, the target has additional file(s). An import lib and an optional debug symbol file is created too.
-ifeq ($(PLATFORM),win32)
-  TARGET_FILES+= $(TARGET_DIR)/$(TARGET_IMPLIB)
-  LDFLAGS+= $(LDFLAG_IMPLIB)$O/$(TARGET_IMPLIB)
-  ifeq ($(TOOLCHAIN_NAME),clang-msabi)
-    ifeq ($(MODE),debug)
-      TARGET_FILES+=$(TARGET_DIR)/$(TARGET_NAME).pdb
-    endif
-  else
-    TARGET_FILES+= $(TARGET_DIR)/$(TARGET_IMPDEF)
-    LDFLAGS+= $(LDFLAG_IMPDEF)$O/$(TARGET_IMPDEF)
-  endif
-endif
-
 #------------------------------------------------------------------------------
 # User-supplied makefile fragment(s)
--include makefrag
-
 #------------------------------------------------------------------------------
 
 # Main target
@@ -121,18 +112,16 @@ ifeq ($(TOOLCHAIN_NAME),clang-msabi)
 $O/$(TARGET_NAME).pdb: $O/$(TARGET)
 endif
 
-$O/$(TARGET) $O/$(TARGET_IMPDEF) $O/$(TARGET_IMPLIB) &: $(OBJS)  $(wildcard $(EXTRA_OBJS)) Makefile $(CONFIGFILE)
+$O/$(TARGET): $(OBJS)  $(wildcard $(EXTRA_OBJS)) Makefile $(CONFIGFILE)
 	@$(MKPATH) $O
-	@echo Creating shared library: $@
-	$(Q)$(SHLIB_LD) -o $O/$(TARGET) $(OBJS) $(EXTRA_OBJS) $(AS_NEEDED_OFF) $(WHOLE_ARCHIVE_ON) $(LIBS) $(WHOLE_ARCHIVE_OFF) $(OMNETPP_LIBS) $(LDFLAGS)
-	$(Q)$(SHLIB_POSTPROCESS) $O/$(TARGET)
-ifeq ($(PLATFORM),win32)
-	$(Q)llvm-ar d $O/$(TARGET_IMPLIB) $(TARGET) # WORKAROUND: throw away the first file from the archive to make the LLD generated import lib valid
-endif
+	@echo Creating executable: $@
+	$(Q)$(CXX) $(LDFLAGS) -o $O/$(TARGET) $(OBJS) $(EXTRA_OBJS) $(AS_NEEDED_OFF) $(WHOLE_ARCHIVE_ON) $(LIBS) $(WHOLE_ARCHIVE_OFF) $(OMNETPP_LIBS)
 
 .PHONY: all clean cleanall depend msgheaders smheaders
 
-.SUFFIXES: .cc
+# disabling all implicit rules
+.SUFFIXES :
+.PRECIOUS : %_m.h %_m.cc
 
 $O/%.o: %.cc $(COPTS_FILE) | msgheaders smheaders
 	@$(MKPATH) $(dir $@)
@@ -141,11 +130,11 @@ $O/%.o: %.cc $(COPTS_FILE) | msgheaders smheaders
 
 %_m.cc %_m.h: %.msg
 	$(qecho) MSGC: $<
-	$(Q)$(MSGC) -s _m.cc -MD -MP -MF $O/$(basename $<)_m.h.d $(MSGCOPTS) $?
+	$(Q)$(MSGC) -s _m.cc -MD -MP -MF $O/$(basename $<)_m.h.d $(MSGCOPTS) $<
 
 %_sm.cc %_sm.h: %.sm
 	$(qecho) SMC: $<
-	$(Q)$(SMC) -c++ -suffix cc $(SMCOPTS) $?
+	$(Q)$(SMC) -c++ -suffix cc $(SMCOPTS) $<
 
 msgheaders: $(MSGFILES:.msg=_m.h)
 
