@@ -34,7 +34,6 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 OBJS = \
     $O/ConnDef.o \
     $O/NetworkStatistics.o \
-    $O/RegulatorLogic.o \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
     $O/frame_validation/FrameFilter.o \
@@ -44,6 +43,7 @@ OBJS = \
     $O/queueing/PassiveQueue.o \
     $O/redundancy/RedundancyChecker.o \
     $O/redundancy/RedundancyController.o \
+    $O/regulation/RegulatorLogic.o \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
     $O/switching/VLRouter.o \

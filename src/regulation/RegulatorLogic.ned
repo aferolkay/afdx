@@ -5,7 +5,7 @@
 //
 
 
-package afdx;
+package afdx.regulation;
 
 //
 // TODO auto-generated module

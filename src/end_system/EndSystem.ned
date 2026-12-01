@@ -16,7 +16,7 @@ import afdx.mac.MAC;
 import afdx.redundancy.RedundancyChecker;
 import afdx.frame_validation.IntegrityChecker;
 import afdx.queueing.PassiveQueue;
-import afdx.RegulatorLogic;
+import afdx.regulation.RegulatorLogic;
 import afdx.redundancy.RedundancyController;
 
 //
