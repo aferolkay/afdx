@@ -7,7 +7,7 @@
 import afdx.frame_validation.FrameFilter;
 import afdx.TrafficPolicy;
 import afdx.mac.MAC;
-import afdx.PassiveQueue;
+import afdx.queueing.PassiveQueue;
 
 
 package afdx.switching;
