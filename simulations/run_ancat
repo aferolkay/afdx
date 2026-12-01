@@ -1,6 +1,0 @@
-#!/bin/sh
-
-echo start ...
-cd `dirname $0`
-PATH=/c/omnetpp-6.0/bin:/opt/mingw64/bin:../../queueinglib:"$PATH" ../src/afdx.exe -m -u Cmdenv -c General -n ../src/:../../queueinglib AutoNetwork.ini
-echo finish ...
