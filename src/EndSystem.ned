@@ -9,6 +9,7 @@ package afdx;
 
 import ned.DatarateChannel;
 import afdx.Cable;
+import afdx.marshalling.AFDXMarshall;
 //
 // This module represents an EndSystem device in an AFDX network. It has two 
 // separate ethernet interfaces which should be attached to different networks

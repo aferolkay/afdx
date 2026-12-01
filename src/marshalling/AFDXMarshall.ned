@@ -5,7 +5,7 @@
 //
 
 
-package afdx;
+package afdx.marshalling;
 
 simple AFDXMarshall
 {
