@@ -5,7 +5,7 @@
 //
 
 import afdx.frame_validation.FrameFilter;
-import afdx.TrafficPolicy;
+import afdx.traffic_policy.TrafficPolicy;
 import afdx.mac.MAC;
 import afdx.queueing.PassiveQueue;
 

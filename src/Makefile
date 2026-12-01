@@ -33,8 +33,7 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 # Object files for local .cc, .msg and .sm files
 OBJS = \
     $O/NetworkStatistics.o \
-    $O/SkewMaxTester.o \
-    $O/TrafficPolicy.o \
+    $O/diagnostics/SkewMaxTester.o \
     $O/frame_validation/FrameFilter.o \
     $O/frame_validation/IntegrityChecker.o \
     $O/mac/MAC.o \
@@ -47,6 +46,7 @@ OBJS = \
     $O/source/Source_ext.o \
     $O/switching/VLRouter.o \
     $O/topology/ConnDef.o \
+    $O/traffic_policy/TrafficPolicy.o \
     $O/AFDXMessage_m.o \
     $O/SubsystemMessage_m.o
 
