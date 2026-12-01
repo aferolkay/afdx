@@ -8,7 +8,7 @@
 package afdx.end_system;
 
 import ned.DatarateChannel;
-import afdx.Cable;
+import afdx.topology.Cable;
 import afdx.marshalling.AFDXMarshall;
 import afdx.sink.Sink_ext;
 import afdx.source.Source_ext;

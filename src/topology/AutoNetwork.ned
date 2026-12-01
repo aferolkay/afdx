@@ -5,12 +5,10 @@
 //
 import afdx.EndSystem;
 import afdx.Switch;
-import afdx.Cable;
-import afdx.ConnDef;
 import afdx.switching.Switch;
 import afdx.end_system.EndSystem;
 
-package afdx;
+package afdx.topology;
 
 network AutoNetwork
 {

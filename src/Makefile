@@ -32,7 +32,6 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 
 # Object files for local .cc, .msg and .sm files
 OBJS = \
-    $O/ConnDef.o \
     $O/NetworkStatistics.o \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
@@ -47,6 +46,7 @@ OBJS = \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
     $O/switching/VLRouter.o \
+    $O/topology/ConnDef.o \
     $O/AFDXMessage_m.o \
     $O/SubsystemMessage_m.o
 
