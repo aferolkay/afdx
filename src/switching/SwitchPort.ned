@@ -6,7 +6,7 @@
 
 import afdx.FrameFilter;
 import afdx.TrafficPolicy;
-import afdx.MAC;
+import afdx.mac.MAC;
 import afdx.PassiveQueue;
 
 

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-package afdx;
+package afdx.mac;
 
 //
 // Handles the TX/RX over the ethernet cable. 

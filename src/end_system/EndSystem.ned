@@ -12,7 +12,7 @@ import afdx.Cable;
 import afdx.marshalling.AFDXMarshall;
 import afdx.sink.Sink_ext;
 import afdx.source.Source_ext;
-import afdx.MAC;
+import afdx.mac.MAC;
 import afdx.RedundancyChecker;
 import afdx.IntegrityChecker;
 import afdx.PassiveQueue;

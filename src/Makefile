@@ -35,7 +35,6 @@ OBJS = \
     $O/ConnDef.o \
     $O/FrameFilter.o \
     $O/IntegrityChecker.o \
-    $O/MAC.o \
     $O/NetworkStatistics.o \
     $O/PassiveQueue.o \
     $O/RedundancyChecker.o \
@@ -44,6 +43,7 @@ OBJS = \
     $O/SkewMaxTester.o \
     $O/TrafficPolicy.o \
     $O/VLRouter.o \
+    $O/mac/MAC.o \
     $O/marshalling/AFDXMarshall.o \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
