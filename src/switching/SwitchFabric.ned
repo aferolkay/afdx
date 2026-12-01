@@ -3,9 +3,10 @@
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
+import afdx.PassiveQueue;
+import afdx.VLRouter;
 
-
-package afdx;
+package afdx.switching;
 
 //
 // Handles the routing frames on different virtual links.

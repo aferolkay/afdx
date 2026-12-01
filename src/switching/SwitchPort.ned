@@ -4,7 +4,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
 
-package afdx;
+import afdx.FrameFilter;
+import afdx.TrafficPolicy;
+import afdx.MAC;
+import afdx.PassiveQueue;
+
+
+package afdx.switching;
 
 // A port in the switch. 
 // During receive handles integrity checking traffic policing and timestamps 
