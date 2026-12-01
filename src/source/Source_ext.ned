@@ -6,7 +6,7 @@
 //
 
 
-package afdx;
+package afdx.source;
 
 import org.omnetpp.queueing.Source;
 
