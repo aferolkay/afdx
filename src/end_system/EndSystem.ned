@@ -18,6 +18,7 @@ import afdx.frame_validation.IntegrityChecker;
 import afdx.queueing.PassiveQueue;
 import afdx.regulation.RegulatorLogic;
 import afdx.redundancy.RedundancyController;
+import inet.clock.model.OscillatorBasedClock;
 
 //
 // This module represents an EndSystem device in an AFDX network. It has two 
@@ -33,6 +34,11 @@ module EndSystem
         inout ethPortA @labels(Cable);//@labels(eth100);
         inout ethPortB @labels(Cable);// @labels(eth100);
     submodules:
+        clock: OscillatorBasedClock {
+            oscillator.nominalTickLength = default(10ns);
+            @display("p=30,110;i=block/timer");
+        }
+
         messageSource[messageCount]: Source_ext {
             @display("p=29.895533,33.396812,c,10,10");
         }

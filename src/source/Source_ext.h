@@ -8,31 +8,36 @@
 #ifndef __MESSAGESOURCE_H__
 #define __MESSAGESOURCE_H__
 
-#include "AFDXDefs.h"
-#include "messages/SubsystemMessage_m.h"
 #include "Source.h"
-#include "statistics/NetworkStatistics.h"
+#include "inet/clock/contract/IClock.h"
+#include "inet/clock/common/ClockEvent.h"
+#include "inet/common/InitStages.h"
+#include "inet/common/ModuleAccess.h"
 
 using namespace queueing;
 namespace afdx {
-class Source_ext : public Source
-{
-private:
-    simtime_t startTime;
-    simtime_t stopTime;
-    int numJobs;
-    int jobCounter;
-    simtime_t interArrivaltime;
-    simtime_t deltaInterArrivalTime;
-    double baudrate;
+    class Source_ext : public SourceBase
+    {
+        private:
+            inet::IClock *clock = nullptr;
+            inet::ClockEvent *generationTimer = nullptr;
 
-protected:
-    Job* createJob() override;
-    virtual void initialize() override;
-    virtual void handleMessage(cMessage *msg) override;
-};
-}
-;
-// namespace afdx
+            inet::clocktime_t startTime;
+            inet::clocktime_t stopTime;
+            
+            int numJobs;
+            double baudrate;
+
+        public:
+            ~Source_ext() override;
+
+        protected:    
+            int numInitStages() const override { return inet::NUM_INIT_STAGES; }
+            void initialize() override { } /* Note: to silent the warning, no functionality. */
+            void initialize(int stage) override;
+            void handleMessage(cMessage *msg) override;
+            Job *createJob() override;
+    };
+}; // namespace afdx
 
 #endif
