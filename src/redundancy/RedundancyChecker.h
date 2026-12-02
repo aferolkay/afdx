@@ -10,30 +10,34 @@
 #define __REDUNDANCYCHECKER_H__
 
 #include "AFDXDefs.h"
+
 #include <map>
+
+#include "inet/clock/contract/IClock.h"
+#include "inet/common/ModuleAccess.h"
 
 namespace afdx {
 
-class RedundancyChecker : public cSimpleModule
-{
-private:
-    bool isEnabled;
-    simtime_t skewMax;
+    class RedundancyChecker : public cSimpleModule
+    {
+        protected:
+            virtual void initialize();
+            virtual void handleMessage(cMessage *msg);
 
-    typedef std::map<int, simtime_t> LastFrameTimeToVLID_t;
-    typedef std::map<int, int> SeqNoToVLID_t;
+        private:
+            bool isEnabled;
+            
+            inet::IClock *clock = nullptr;
+            inet::clocktime_t skewMax;
 
-    LastFrameTimeToVLID_t lastFrameReceived;
-    SeqNoToVLID_t previousSeqNo;
-    SeqNoToVLID_t nexSeqNo;
+            struct PreviousFrame {
+                inet::clocktime_t arrival = {};
+                int sequenceNumber = -1;
+            };
 
-protected:
-    virtual void initialize();
-    virtual void handleMessage(cMessage *msg);
-};
+            std::map<int, PreviousFrame> previousFramesPerVL;
+    };
 
-}
-;
-// namespace afdx
+}; // namespace afdx
 
 #endif

@@ -13,6 +13,8 @@ package afdx.redundancy;
 simple RedundancyChecker
 {
     @display("i=block/join");
+    string clockModule = default("^.clock");        // The path to the clock module. The default value is a
+                                                    // relative path to the clock module in the parent module.
     bool enabled = default(true);  // whether redundacy checking is enabled/disabled.
     double skewMax @unit(s) = default(20ms);
     gates:
