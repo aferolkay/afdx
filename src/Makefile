@@ -2,7 +2,7 @@
 # OMNeT++/OMNEST Makefile for afdx
 #
 # This file was generated with the command:
-#  opp_makemake -f --deep -KQUEUEINGLIB_PROJ=../third_party/queueinglib -DQUEUEING_IMPORT -I$(QUEUEINGLIB_PROJ) -L$(QUEUEINGLIB_PROJ) -lqueueinglib$(D) -I.
+#  opp_makemake -f --deep -KQUEUEINGLIB_PROJ=../third_party/queueinglib -KINET_PROJ=../third_party/inet -DQUEUEING_IMPORT -I$(QUEUEINGLIB_PROJ) -L$(QUEUEINGLIB_PROJ) -lqueueinglib$(D) -I$(INET_PROJ)/src -L$(INET_PROJ)/src -lINET$(D) -I.
 #
 
 # Name of target to be created (-o option)
@@ -17,13 +17,13 @@ USERIF_LIBS = $(ALL_ENV_LIBS) # that is, $(QTENV_LIBS) $(CMDENV_LIBS)
 #USERIF_LIBS = $(QTENV_LIBS)
 
 # C++ include paths (with -I)
-INCLUDE_PATH = -I$(QUEUEINGLIB_PROJ) -I.
+INCLUDE_PATH = -I$(QUEUEINGLIB_PROJ) -I$(INET_PROJ)/src -I.
 
 # Additional object and library files to link with
 EXTRA_OBJS =
 
 # Additional libraries (-L, -l options)
-LIBS = $(LDFLAG_LIBPATH)$(QUEUEINGLIB_PROJ)  -lqueueinglib$(D)
+LIBS = $(LDFLAG_LIBPATH)$(QUEUEINGLIB_PROJ) $(LDFLAG_LIBPATH)$(INET_PROJ)/src  -lqueueinglib$(D) -lINET$(D)
 
 # Output directory
 PROJECT_OUTPUT_DIR = ../out
@@ -60,6 +60,7 @@ SMFILES =
 
 # Other makefile variables (-K)
 QUEUEINGLIB_PROJ=../third_party/queueinglib
+INET_PROJ=../third_party/inet
 
 #------------------------------------------------------------------------------
 
@@ -80,7 +81,7 @@ include $(CONFIGFILE)
 # Simulation kernel and user interface libraries
 OMNETPP_LIBS = $(OPPMAIN_LIB) $(USERIF_LIBS) $(KERNEL_LIBS) $(SYS_LIBS)
 ifneq ($(PLATFORM),win32)
-LIBS += -Wl,-rpath,$(abspath $(QUEUEINGLIB_PROJ))
+LIBS += -Wl,-rpath,$(abspath $(QUEUEINGLIB_PROJ)) -Wl,-rpath,$(abspath $(INET_PROJ)/src)
 endif
 
 COPTS = $(CFLAGS) $(IMPORT_DEFINES) -DQUEUEING_IMPORT $(INCLUDE_PATH) -I$(OMNETPP_INCL_DIR)

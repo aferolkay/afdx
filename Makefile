@@ -22,10 +22,14 @@ cleanall: checkmakefiles
 makefiles:
 	cd src && opp_makemake -f --deep \
 		-KQUEUEINGLIB_PROJ=../third_party/queueinglib \
+		-KINET_PROJ=../third_party/inet \
 		-DQUEUEING_IMPORT \
 		'-I$$(QUEUEINGLIB_PROJ)' \
 		'-L$$(QUEUEINGLIB_PROJ)' \
 		'-lqueueinglib$$(D)' \
+		'-I$$(INET_PROJ)/src' \
+		'-L$$(INET_PROJ)/src' \
+		'-lINET$$(D)' \
 		'-I.'
 
 checkmakefiles:
