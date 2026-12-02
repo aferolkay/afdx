@@ -31,8 +31,7 @@ namespace afdx {
             numJobs = par("numJobs");
             baudrate = par("baudrate");
 
-            clock = inet::getModuleFromPar<inet::IClock>(
-                par("clockModule"), this);
+            clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
         }
         else if (stage == inet::INITSTAGE_APPLICATION_LAYER) {
             generationTimer = new inet::ClockEvent("newJobTimer");

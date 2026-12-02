@@ -10,30 +10,42 @@
 
 #include <map>
 #include <queue>
+
 #include "AFDXDefs.h"
+#include "inet/clock/contract/ClockEvent.h"
 #include "messages/AFDXMessage_m.h"
 #include "statistics/NetworkStatistics.h"
 
+#include "inet/clock/contract/IClock.h"
+#include "inet/clock/common/ClockEvent.h"
+#include "inet/common/ModuleAccess.h"
+
 namespace afdx {
 
-class RegulatorLogic : public cSimpleModule
-{
-private:
-    typedef int TVirtualLinkId;
-    typedef std::map<TVirtualLinkId, bool> BagFlagsPerVL_t;
-    typedef std::map<TVirtualLinkId, std::queue<cMessage*>> BagQueuePerVL_t;
+    class RegulatorLogic : public cSimpleModule
+    {
+        public:
+            ~RegulatorLogic() override;
 
-    int maxVLIDQueueSize; // size limit of the queue(for each VL id)
-    BagFlagsPerVL_t bagFlagsPerVL;
-    BagQueuePerVL_t bagQueue;
+        protected:
+            void initialize() override;
+            void handleMessage(cMessage *msg) override;
 
-protected:
-    virtual void initialize();
-    virtual void handleMessage(cMessage *msg);
-};
+        private:
+            void handleBagNotifier(cMessage *msg);
+            void handleIncomingFrame(cMessage *msg);
 
-}
-;
-// namespace afdx
+            struct VirtualLinkState {
+                std::queue<cMessage *> pendingFrames;
+                inet::ClockEvent *bagTimer = nullptr;
+            };
+            using VirtualLinkId = int;
+
+            std::map<VirtualLinkId, VirtualLinkState> vlStates;
+            inet::IClock *clock = nullptr;
+            int maxFramesStored; 
+    };
+
+}; // namespace afdx
 
 #endif
