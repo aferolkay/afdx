@@ -1,10 +1,13 @@
 MODE ?= debug
 
-.PHONY: all clean cleanall makefiles checkmakefiles
+.PHONY: all clean cleanall makefiles checkmakefiles inet
 
 all: src/Makefile
 	$(MAKE) -C third_party/queueinglib MODE=$(MODE)
 	$(MAKE) -C src MODE=$(MODE)
+
+inet:
+	$(MAKE) -C third_party/inet MODE=$(MODE)
 
 src/Makefile:
 	$(MAKE) makefiles

@@ -1,59 +1,85 @@
-Avionics Full-Duplex Switched Ethernet for OMNeT++
-==================================================
+Project layout
+==============
 
-This model is licensed under the LGPLv3.
+src/                    AFDX model source and NED files
+simulations/            Simulation configurations and routing tables
+third_party/queueinglib OMNeT++ queueing library
+third_party/inet        INET Framework Git submodule
 
-Contributers: 
-Ipek Gokce <ipek.peskirci@gmail.com>
-Emre Atik <emreatik94@gmail.com>
+Requirements
+============
 
-- This model is based on https://github.com/omnetpp-models/afdx. 
-- It is compatible with OMNeT++ v.6 and uses the queueinglib version that is released with OMNeT++ v.6
-- Since queueinglib is an external library, it is seperated from the original project and added to project as an external library. Hence there are two main folders in this projects, afdx and queueinglib.
-- To be able to run this simulation via command line, please use run_ancat instead of run. And to be able to do that, run_ancat should be placed under afdx/simulations folder and it should be called from mingw.cmd (with full path)
+- OMNeT++ 6.2 or later; this setup was tested with OMNeT++ 6.4.0.
+- INET 4.6.0, provided as a Git submodule. Its Clock feature must be enabled.
+- A C++ build environment configured for the installed OMNeT++ version.
 
+Initial setup and build on Linux
+================================
 
--------------------------------------------------------------------------------------
-Creating omnetpp project for the first time (for Windows):
--------------------------------------------------------------------------------------
-0. Download the code and unzip. 
+Clone the repository with its submodule:
 
-1. Open omnetpp with new/existing workspace. 
+    git clone --recurse-submodules <repository-url>
+    cd <repository-directory>
 
-2. Import afdx and queueinglib projects seperately.
-	File -> Import -> General -> Existing Project into Workspace -> Select root directory: Downloaded code location.
-	Select both queueinglib and afdx, click Finish. 
-	
-3. Check afdx whether queueinglib is added as a referenced project.
-	Right click on afdx project ->Properties -> Project References.
-	
-4. Project now is ready. To simulate different AFDX networks, ini file can be updated. Also check ANCAT(https://github.com/badapplexx/ANCAT) to create ini files easily. 
+For an existing clone, initialize the submodule instead:
 
-Note: By default, build configuration for afdx is debug and for queueinglib is release. Both of them should be in the same configuration.  
-To be able to run this properly, change one of them. 
--------------------------------------------------------------------------------------
+    git submodule update --init --recursive
 
--------------------------------------------------------------------------------------
-Instructiıns to build and run from console (for Windows):
--------------------------------------------------------------------------------------
-0. Open mingw console located among omnetpp program files (mingwenv.cmd)
+Configure the current shell for OMNeT++:
 
-1. First make queueinglib.
-							   
-2. Before making afdx, generate other makefiles (make makefiles).
+    source <path-to-omnetpp>/setenv -q
 
-3. To run, go to afdx/simulations and run run_ancat.
+Build INET, then build queueinglib and AFDX:
 
-Note: Build configuration for queueinglib and afdx shall be the same (debug/release).
--------------------------------------------------------------------------------------
+    make inet MODE=debug -j4
+    make MODE=debug -j4
 
-Example commands for release configuration:
+Use the same MODE for all three libraries. For release builds, replace
+debug with release in both commands.
 
-1.  cd $PROJ_DIR$/queueinglib
-	make MODE=release -j8 all
+If the AFDX Makefile needs to be regenerated after changing its build
+options, run:
 
-2.	cd $PROJ_DIR$/afdx
-	make makefiles	
-	make MODE=release -j8 all 
+    make makefiles
 
-3.	./$PROJ_DIR$/afdx/simulations/run_ancat
+Running a clock scenario
+========================
+
+Run from the simulations directory so that the relative routing-table
+paths in AutoNetwork.ini can be found:
+
+    cd simulations
+    ../src/afdx_dbg -u Cmdenv \
+      -n ../src:../third_party/queueinglib:../third_party/inet/src \
+      -f ClockDrift.ini \
+      -c ClockDriftCheck \
+      --result-dir=results/clock-drift-check
+
+For a release build, use ../src/afdx instead of ../src/afdx_dbg.
+
+ClockDrift.ini also provides:
+
+- BagDriftCheck: generates queued traffic to inspect BAG timing.
+- RandomDriftCheck: changes end system 0's oscillator drift during the run.
+
+Clock model
+===========
+
+Each end system has its own INET OscillatorBasedClock and oscillator.
+Its message sources, BAG regulator, and redundancy checker use that
+end system's clock. Configure oscillator rates and types in the INI file.
+
+The clock scenarios use femtosecond simulation-time resolution and a
+default nominal oscillator tick length of 10 ns. The example drift values
+are for observing behavior and should be chosen for the modeled hardware.
+
+Result inspection
+=================
+
+From the project root, after running the corresponding scenarios:
+
+    python3 scripts/inspect_clock_sources.py
+    python3 scripts/inspect_bag_drift.py
+    python3 scripts/inspect_random_drift.py
+
+The scripts' default result paths correspond to the example runs.
