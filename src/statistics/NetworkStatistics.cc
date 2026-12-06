@@ -374,10 +374,15 @@ bool NetworkStatistics::isInSwitchAPort(SwitchDefinition key, int idToCheck) //i
 NetworkStatistics::SwitchDefinition NetworkStatistics::getSwitchDefinition(cModule *where)
 {
     NetworkStatistics::SwitchDefinition sw;
+    sw.index = -1;
+    sw.isInPort = false;
+    sw.isA = false;
 
     std::string::size_type pos = where->getFullPath().find("Switch");
     if (pos == std::string::npos) {
         sw.index = -1;
+        sw.isInPort = false;
+        sw.isA = false;
     }
     else {
         std::string AorB = where->getFullPath().substr(pos + 6, 1);
