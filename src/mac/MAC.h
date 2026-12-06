@@ -11,6 +11,9 @@
 #include "IServer.h"
 #include "SelectionStrategies.h"
 
+#include "inet/clock/contract/ClockTime.h"
+#include "inet/clock/contract/IClock.h"
+
 namespace afdx {
     /**
     * A full duplex Ethernet MAC module
@@ -37,8 +40,10 @@ namespace afdx {
         private:
             queueing::SelectionStrategy *selectionStrategy;
             bool reserved;
-            simtime_t maxFrameAge;
             cMessage *endServiceMsg;
+            bool enforceSwitchMaxDelay = false;
+            inet::clocktime_t maxFrameAge;
+            inet::IClock *clock;
     };
 }; // namespace afdx
 

@@ -34,6 +34,9 @@ module SwitchPort
         }
         mac: MAC {
             @display("p=52,79");
+            clockModule = default("^.^.clock"); // SwitchPort.Switch.clock
+            enforceSwitchMaxDelay = true;
+            maxFrameAge = default(parent.maxPacketAge);
         }
         txQueue: PassiveQueue {
             @display("p=253,169");

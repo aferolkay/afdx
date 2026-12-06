@@ -7,6 +7,11 @@
 #include "MAC.h"
 #include "IPassiveQueue.h"
 
+#include "inet/clock/contract/ClockTime.h"
+#include "inet/clock/contract/IClock.h"
+#include "inet/common/ModuleAccess.h"
+#include "omnetpp/csimulation.h"
+#include "omnetpp/simtime.h"
 #include "statistics/NetworkStatistics.h"
 #include "messages/AFDXMessage_m.h"
 
@@ -50,7 +55,10 @@ namespace afdx {
         if (!selectionStrategy) {
             error("invalid selection strategy");
         }
-        maxFrameAge = 1000; //par("maxFrameAge");//ip
+        maxFrameAge = par("maxFrameAge");
+        enforceSwitchMaxDelay = par("enforceSwitchMaxDelay");
+
+        clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
     }
 
     /*
@@ -130,8 +138,16 @@ namespace afdx {
         auto *cpkt = check_and_cast<cPacket *>(msg);
         cpkt->setByteLength(cpkt->getByteLength() - 7 - 1); // decrease the size (PREAMBLE + SFD)
         
-        /* TODO: decide use local timestamp */
-        msg->setTimestamp(simTime()); // store the current timestamp (the time of last bit received). Can be used to drop timed out frames
+        // The generic message timestamp is used by existing simulation-time statistics.
+        msg->setTimestamp(simTime());
+
+        if (enforceSwitchMaxDelay) {
+            auto *frame = check_and_cast<afdx::AFDXMessage *>(msg);
+
+            // The last bit has arrived at this switch's input port.
+            frame->setSwitchIngressClockTime(clock->getClockTime());
+            frame->setHasSwitchIngressTime(true);
+        }
         
         send(msg, "out"); // send out to upper layers
         
@@ -169,21 +185,38 @@ namespace afdx {
         cPacket *cpkt = check_and_cast<cPacket*>(msg);
         cpkt->addByteLength(7 + 1);  // increase length with (PREAMBLE + SFD)
 
-        send(msg, ethOutGate);
+        if (enforceSwitchMaxDelay) {
+            auto *frame = check_and_cast<afdx::AFDXMessage *>(msg);
 
-        /* TODO: calculate transmission finish time in switch / endpoint clock */
+            if (!frame->getHasSwitchIngressTime()) {
+                throw cRuntimeError("Frame has no switch ingress timestamp");
+            }
 
-        // we have scheduled the message so we can get back the transmission finish time now
-        // check for frames that are too old
-        simtime_t frame_age = drChan->getTransmissionFinishTime() - msg->getTimestamp();
-        if (frame_age > maxFrameAge) {
-            cancelAndDelete(msg);
-            scheduleAt(simTime(), endServiceMsg); // reschedule the message for now, try to get an other frame
-            
-            EV << "Dropping frame: it is too old: " << frame_age << "s" << endl;
-            
-            return;
+            // The frame includes the preamble and SFD at this point.
+            // Estimate when its last bit will leave this output port.
+            // The channel gives transmission duration in simulation time.
+            simtime_t transmissionFinish =
+                simTime() + drChan->calculateDuration(frame);
+
+            // Predict the switch clock's reading when the last bit leaves.
+            inet::clocktime_t finishClockTime =
+                clock->computeClockTimeFromSimTime(transmissionFinish);
+
+            // Both readings come from this switch's local clock.
+            inet::clocktime_t switchAge =
+                finishClockTime - frame->getSwitchIngressClockTime();
+
+            if (switchAge > maxFrameAge) {
+                EV_INFO << "Dropping frame: predicted switch age "
+                        << switchAge << " exceeds " << maxFrameAge << endl;
+
+                delete msg;
+                scheduleAt(simTime(), endServiceMsg);
+                return;
+            }
         }
+
+        send(msg, ethOutGate);
 
         // calculate inter-frame gap (12byte) and add it to the processing time
         simtime_t IFG_TIME = 12 * 8 / drChan->getDatarate();
@@ -197,8 +230,8 @@ namespace afdx {
         if (0 == strcmp(getName(), "macA")) {
             /* EndSystem only */
             /* Get the timings from only connection A */
-            /* TODO: record the calculations on simulation time, free running clock and corrected clock */
 
+            /* simulation time */
             simtime_t estotalLat = simTime() - afdxMessage->getCreationTime();
             NetworkStatistics::getInstance()->record(
                 ES_TOTAL_LATENCY_PER_VL, 

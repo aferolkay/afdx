@@ -5,6 +5,7 @@
 //
 
 package afdx.switching;
+import inet.clock.model.OscillatorBasedClock;
 
 // 
 // A channel representing a twisted pair 100MBps ethernet line
@@ -20,6 +21,10 @@ module Switch
     gates:
         inout ethPort[this.noOfPorts] @labels(eth100);
     submodules:
+        clock: OscillatorBasedClock {
+            oscillator.nominalTickLength = default(10ns);
+            @display("p=30,110;i=block/timer");
+        }
         switchPort[this.noOfPorts]: SwitchPort {
             @display("p=398,144,ri,180");
         }

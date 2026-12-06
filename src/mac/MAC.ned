@@ -19,6 +19,8 @@ simple MAC
     string fetchingAlgorithm @enum("priority","random","roundRobin","longestQueue") = default("roundRobin");
              // how the next job will be choosen from the attached queues
     double maxFrameAge @unit("s") = default(1s);
+    string clockModule = default("^.clock");
+    bool enforceSwitchMaxDelay = default(false);
     gates:
         inout eth;
         input in[];
