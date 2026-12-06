@@ -7,94 +7,141 @@
 #include "MAC.h"
 #include "IPassiveQueue.h"
 
+#include "statistics/NetworkStatistics.h"
+#include "messages/AFDXMessage_m.h"
+
 namespace afdx {
 
-Define_Module(MAC);
+    Define_Module(MAC);
 
-MAC::MAC()
-{
-    this->selectionStrategy = NULL;
-    this->isReserved = false;
-    this->endServiceMsg = NULL;
-}
-
-MAC::~MAC()
-{
-    delete selectionStrategy;
-    cancelAndDelete(endServiceMsg);
-}
-
-void MAC::initialize()
-{
-    this->endServiceMsg = new cMessage("end-tx");
-    this->isReserved = false;
-    this->selectionStrategy = queueing::SelectionStrategy::create(par("fetchingAlgorithm"), this, true);
-    if (!selectionStrategy) {
-        error("invalid selection strategy");
+    MAC::MAC()
+    {
+        selectionStrategy = NULL;
+        reserved = false;
+        endServiceMsg = NULL;
     }
-    this->maxFrameAge = 1000; //par("maxFrameAge");//ip
-}
 
-//when the passive queue block who is connected to this server(MAC) has a new message to send,
-//it first tries to select and in select() there is a isIdle() call. If MAC is not idle, queue won't send message and will
-//wait for a request() call
-//tl;dr: Check IServer.h for usage.
-bool MAC::isIdle()
-{
-    return !(this->isReserved);
-}
-
-void MAC::allocate()
-{
-    Enter_Method("allocate()"); //ip. Calls IServer.reserve()
-    if (isReserved) {
-        error("trying to reserve a server which is already reserved");
+    MAC::~MAC()
+    {
+        delete selectionStrategy;
+        cancelAndDelete(endServiceMsg);
     }
-    this->isReserved = true;
-}
-/*
- * As long as a real message is received, this function will work periodically.
- * It keeps schedule'in endServiseMsgs whether when an error occured or the message sent-out successfully.
- * If an error occurs, it schedules an endServiceMsg. And this action will request a message from a the queue(block next door) which leads to a trigger from port in
- * */
-void MAC::handleMessage(cMessage *msg)
-{
-    std::string blockName = (this->getParentModule()->getParentModule())->getName();
-    AFDXMessage *afdxMsg;
 
-    // serviceMessage.
-    // tx end. Free up the interface and request additional frames if any
-    if (msg == endServiceMsg) {
-        ASSERT(isReserved);
-        this->isReserved = false;
+    // when the passive queue block who is connected to this server(MAC) has a new message to send,
+    // it first tries to select and in select() there is a isIdle() call. If MAC is not idle, queue won't send message and will
+    // wait for a request() call
+    // tl;dr: Check IServer.h for usage.
+    bool MAC::isIdle()
+    {
+        return !reserved;
+    }
 
-        int gateNumber = this->selectionStrategy->select(); // examine all input queues, and request a new frame from a non empty queue
-        if (gateNumber >= 0) {
-            EV << "requesting frame from queue " << gateNumber << endl;
-            cGate *gate = selectionStrategy->selectableGate(gateNumber);
-            check_and_cast<queueing::IPassiveQueue*>(gate->getOwnerModule())->request(gate->getIndex());
-            this->isReserved = true;
+    void MAC::allocate()
+    {
+        Enter_Method("allocate()");
+        lock();
+    }
+
+    void MAC::initialize()
+    {
+        endServiceMsg = new cMessage("end-tx");
+        reserved = false;
+        selectionStrategy = queueing::SelectionStrategy::create(par("fetchingAlgorithm"), this, true);
+        if (!selectionStrategy) {
+            error("invalid selection strategy");
         }
+        maxFrameAge = 1000; //par("maxFrameAge");//ip
+    }
+
+    /*
+    * As long as a real message is received, this function will work periodically.
+    * It keeps schedule'in endServiseMsgs whether when an error occured or the message sent-out successfully.
+    * If an error occurs, it schedules an endServiceMsg. And this action will request a message from a the queue(block next door) which leads to a trigger from port in
+    * */
+    void MAC::handleMessage(cMessage *msg)
+    {
+        const std::string blockName = (this->getParentModule()->getParentModule())->getName(); /* retrieve switch name  */
+        
+        if (msg == endServiceMsg) {
+            handleFinishTransmit(msg);
+            
+            return;
+        }
+                
+        // received on Ethernet in port
+        if (msg->arrivedOn("eth$i")) {
+            handleReceiveFrame(msg);
+
+            return; // do not allow a fall-back because msg->arrivedOn("in") would return now true (we already sent out the message)
+        }
+
+        // frame to be sent to Ethernet out port
+        if (msg->arrivedOn("in")) {
+            handleTransmitFrame(msg);
+
+            return;
+        }
+
+        throw cRuntimeError("MAC[%s] received message from an unplanned gate", this->getName());
+    }
+
+    void MAC::lock()
+    {
+        if (reserved) {
+            throw cRuntimeError("MAC[%s] was already locked, an invalid lock request received.", this->getName());
+        }
+        
+        reserved = true;
+    }
+    
+    void MAC::unlock()
+    {
+        if (!reserved) {
+            throw cRuntimeError("MAC[%s] was already unlocked, an invalid unlock request received.", this->getName());
+        }
+
+        reserved = false;
+    }
+    
+    void MAC::handleFinishTransmit(cMessage *msg)
+    {
+        (void) msg; // unused
+
+        unlock();
+        
+        /* examine all input queues, and request a new frame from a non empty queue */
+        int gateId = selectionStrategy->select(); 
+        if (gateId < 0) {
+            /* all queues empty */
+            return;
+        }
+
+        EV << "Requesting frame from queue " << gateId << endl;
+        cGate *gate = selectionStrategy->selectableGate(gateId);
+        auto *queue = check_and_cast<queueing::IPassiveQueue*>(gate->getOwnerModule());
+        queue->request(gate->getIndex());
+        
         return;
     }
-    else {
-        afdxMsg = check_and_cast<afdx::AFDXMessage*>(msg);
-    }
-
-    // received on Ethernet in port
-    if (msg->arrivedOn("eth$i")) {
-        // Decapsulation
-        cPacket *cpkt = check_and_cast<cPacket*>(msg);
+    
+    void MAC::handleReceiveFrame(cMessage *msg)
+    {
+        /* Decapsulation */
+        auto *cpkt = check_and_cast<cPacket *>(msg);
         cpkt->setByteLength(cpkt->getByteLength() - 7 - 1); // decrease the size (PREAMBLE + SFD)
-        msg->setTimestamp(); // store the current timestamp (the time of last bit received). Can be used to drop timed out frames
-        send(msg, "out"); 		// send out to upper layers
-        return; // do not allow a fall-back because msg->arrivedOn("in") would return now true (we already sent out the message)
+        
+        /* TODO: decide use local timestamp */
+        msg->setTimestamp(simTime()); // store the current timestamp (the time of last bit received). Can be used to drop timed out frames
+        
+        send(msg, "out"); // send out to upper layers
+        
+        return;
     }
-
-    // frame to be sent to Ethernet out port
-    if (msg->arrivedOn("in")) {
-        if (!isReserved) {
-            error("frame arrived but the MAC was not correctly reserved");
+    
+    void MAC::handleTransmitFrame(cMessage *msg)
+    {
+        if (!reserved) {
+            throw cRuntimeError("Frame arrived but the MAC was not reserved");
         }
 
         cGate *ethOutGate = gate("eth$o");
@@ -105,15 +152,16 @@ void MAC::handleMessage(cMessage *msg)
             return;
         }
 
-        cDatarateChannel *drChan = check_and_cast<cDatarateChannel*>(ethOutGate->getTransmissionChannel());
+        auto *drChan = check_and_cast<cDatarateChannel*>(ethOutGate->getTransmissionChannel());
         if (drChan->isBusy()) {
-            error("trying to send out on a transmission line while the line is busy");
+            throw cRuntimeError("MAC[%s] tries to send on channel[%s] when the line is busy.", this->getName(), drChan->getName());
         }
 
         if (drChan->isDisabled()) {
-            EV << "dropping frame. Channel is disabled. " << endl;
-            scheduleAt(simTime(), endServiceMsg); // reschedule the message for now, try to get an other frame
             delete msg;
+            scheduleAt(simTime(), endServiceMsg); // reschedule the message for now, try to get an other frame
+            EV << "Dropping frame: channel is disabled. " << endl;
+            
             return;
         }
 
@@ -121,41 +169,52 @@ void MAC::handleMessage(cMessage *msg)
         cPacket *cpkt = check_and_cast<cPacket*>(msg);
         cpkt->addByteLength(7 + 1);  // increase length with (PREAMBLE + SFD)
 
-        this->isReserved = true;  // reserve the transmitter and send out (start sending) the frame
-
         send(msg, ethOutGate);
+
+        /* TODO: calculate transmission finish time in switch / endpoint clock */
 
         // we have scheduled the message so we can get back the transmission finish time now
         // check for frames that are too old
         simtime_t frame_age = drChan->getTransmissionFinishTime() - msg->getTimestamp();
         if (frame_age > maxFrameAge) {
-            EV << "dropping frame. It is too old: " << frame_age << "s" << endl;
             cancelAndDelete(msg);
             scheduleAt(simTime(), endServiceMsg); // reschedule the message for now, try to get an other frame
+            
+            EV << "Dropping frame: it is too old: " << frame_age << "s" << endl;
+            
             return;
         }
+
         // calculate inter-frame gap (12byte) and add it to the processing time
         simtime_t IFG_TIME = 12 * 8 / drChan->getDatarate();
         scheduleAt(drChan->getTransmissionFinishTime() + IFG_TIME, endServiceMsg);
 
-        //The MAC in the end-system is called "macA" or "macB". The one in the is named as "mac".
-        if (0 == strcmp(this->getName(), "macA")) {
-            //END-SYSTEM ONLY
+        /* The MAC in in two modules: EndSystem and SwitchPort
+            - In EndSytem: it is named macA and macB 
+            - In SwitchPort: it is named mac 
+        */
+        auto *afdxMessage = check_and_cast<afdx::AFDXMessage *>(msg);
+        if (0 == strcmp(getName(), "macA")) {
+            /* EndSystem only */
+            /* Get the timings from only connection A */
+            /* TODO: record the calculations on simulation time, free running clock and corrected clock */
 
-            simtime_t estotalLat = simTime() - afdxMsg->getCreationTime();
-            NetworkStatistics::getInstance()->record(ES_TOTAL_LATENCY_PER_VL, afdxMsg->getVirtualLinkId(),
-                    estotalLat.dbl());
+            simtime_t estotalLat = simTime() - afdxMessage->getCreationTime();
+            NetworkStatistics::getInstance()->record(
+                ES_TOTAL_LATENCY_PER_VL, 
+                afdxMessage->getVirtualLinkId(),
+                estotalLat.dbl());
 
-            //BAG latency is not included in scheduling latency, it is measured separately.
+            // BAG latency is not included in scheduling latency, it is measured separately.
             // scheduling latency is the time difference between EndSystem output and RegulatorLogic output
-            simtime_t schedLatency = simTime() - afdxMsg->getRegLogExitTime();
-            NetworkStatistics::getInstance()->record(ES_SCHEDULING_LATENCY_PER_VL, afdxMsg->getVirtualLinkId(),
-                    schedLatency.dbl());
+            simtime_t schedLatency = simTime() - afdxMessage->getRegLogExitTime();
+            NetworkStatistics::getInstance()->record(
+                ES_SCHEDULING_LATENCY_PER_VL, 
+                afdxMessage->getVirtualLinkId(),
+                schedLatency.dbl());
         }
+
         return;
     }
-}
 
-}
-
-// namespace afdx
+} // namespace afdx

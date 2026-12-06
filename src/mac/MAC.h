@@ -10,34 +10,36 @@
 
 #include "IServer.h"
 #include "SelectionStrategies.h"
-#include "statistics/NetworkStatistics.h"
-#include "messages/AFDXMessage_m.h"
+
 namespace afdx {
+    /**
+    * A full duplex Ethernet MAC module
+    */
+    class MAC : public cSimpleModule, public queueing::IServer
+    {
+        public:
+            MAC();
+            virtual ~MAC();
+            virtual bool isIdle();
+            virtual void allocate();
+        
+        protected:
+            virtual void initialize();
+            virtual void handleMessage(cMessage *msg); 
 
-/**
- * A full duplex Ethernet MAC module
- */
-class MAC : public cSimpleModule, public queueing::IServer
-{
-private:
-    queueing::SelectionStrategy *selectionStrategy;
-    bool isReserved;
-    simtime_t maxFrameAge;
-    cMessage *endServiceMsg;
+        private:
+            void lock();
+            void unlock();
+            void handleFinishTransmit(cMessage *msg);
+            void handleReceiveFrame(cMessage *msg);
+            void handleTransmitFrame(cMessage *msg);
 
-protected:
-    virtual void initialize();
-    virtual void handleMessage(cMessage *msg);
-
-public:
-    MAC();
-    virtual ~MAC();
-    virtual bool isIdle();
-    virtual void allocate();
-};
-
-}
-;
-// namespace afdx
+        private:
+            queueing::SelectionStrategy *selectionStrategy;
+            bool reserved;
+            simtime_t maxFrameAge;
+            cMessage *endServiceMsg;
+    };
+}; // namespace afdx
 
 #endif

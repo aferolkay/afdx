@@ -64,7 +64,7 @@ void PassiveQueue::handleMessage(cMessage *msg)
     bool isSWAPort = NetworkStatistics::getInstance()->isInSwitchAPort(sw);
 #else
 	job->setTimestamp();
-	#endif
+#endif
 
     // check for container capacity
     if (capacity >= 0 && queue.getLength() >= capacity) {
@@ -80,7 +80,7 @@ void PassiveQueue::handleMessage(cMessage *msg)
         }
 #else
 		emit(droppedSignal, 1);
-		#endif
+#endif
         delete msg;
         return;
     }
@@ -93,8 +93,8 @@ void PassiveQueue::handleMessage(cMessage *msg)
 #endif
 
     int k = selectionStrategy->select();
-    if (k < 0) // enqueue if no idle server found
-            {
+    if (k < 0) { // enqueue if no idle server found
+    
         queue.insert(job);
 #ifdef AFDX_PQ
         //isSWA check is already included in the record and increase functions.
@@ -118,8 +118,8 @@ void PassiveQueue::handleMessage(cMessage *msg)
 		job->setQueueCount(job->getQueueCount() + 1);
 		#endif
     }
-    else if (length() == 0) // send through without queueing
-            {
+    else if (length() == 0) { // send through without queueing
+            
         sendJob(job, k);
 #ifdef AFDX_PQ
         if (isSWAPort) {
@@ -202,7 +202,8 @@ void PassiveQueue::request(int gateIndex)
 	simtime_t d = simTime() - job->getTimestamp();
 	job->setTotalQueueingTime(job->getTotalQueueingTime() + d);
 	emit(queueingTimeSignal, d);
-	#endif
+#endif
+
     sendJob(job, gateIndex);
 }
 
