@@ -41,6 +41,7 @@ namespace afdx {
             bool fifo;
             int capacity;
             cQueue queue;
+            size_t storedBits;
             SelectionStrategy *selectionStrategy = nullptr;
 
             /* statistics related */
