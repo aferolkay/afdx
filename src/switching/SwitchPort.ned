@@ -31,6 +31,7 @@ module SwitchPort
         trafficPolicy: TrafficPolicy {
             @display("p=253,79");
             minJitter = 40us;
+            clockModule = default("^.^.clock"); // SwitchPort.Switch.clock
         }
         mac: MAC {
             @display("p=52,79");

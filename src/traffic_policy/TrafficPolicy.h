@@ -12,6 +12,7 @@
 #include <map>
 
 #include "AFDXDefs.h"
+#include "inet/clock/contract/IClock.h"
 
 namespace afdx {
 
@@ -29,8 +30,9 @@ namespace afdx {
             using VirtualLinkId = int;
             
             std::map<VirtualLinkId, TokenBucketState> tokenBuckets;
-            double minJitter;
-            int bandwidthMbps;
+            double minJitter; /* Note: seems like it is unused. */
+            int bandwidthMbps; /* Note: seems like it is unused. */
+            inet::IClock *clock; /* parent module's free running clock */
     };
 
 }; // namespace afdx
