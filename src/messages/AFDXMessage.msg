@@ -9,9 +9,11 @@
 
 cplusplus {{
 #include "Job.h"
+namespace afdx { using omnetpp::cValue; }
 }}
 
 import Job;
+import inet.clock.contract.ClockTime;
 
 namespace afdx;
 
@@ -20,19 +22,26 @@ namespace afdx;
 //
 message AFDXMessage extends queueing::Job
 {
-    int networkId;       // (1) used as [n]
-    int equipmentId;     // (1) used as [e]
-    int interfaceId;     // (3bit) used as [i] 
-    int virtualLinkId;   // (2) used as [v]
-    int seqNum;          // (1) used as [s]
-    int partitionId;     // (5bit) used as [p] 
+    int networkId;      // (1) used as [n]
+    int equipmentId;    // (1) used as [e]
+    int interfaceId;    // (3bit) used as [i] 
+    int virtualLinkId;  // (2) used as [v]
+    int seqNum;         // (1) used as [s]
+    int partitionId;    // (5bit) used as [p] 
     double bagValue;
-	double rho;			//used in token bucket algorithm
-	double sigma;			//used in token bucket algorithm
+	double rho;		    //used in token bucket algorithm
+	double sigma;		//used in token bucket algorithm
 	
 	simtime_t AFDXMarshallingTime;
 	simtime_t regLogExitTime;
 	simtime_t regLogEntryTime;
+
+    // Local clock reading when the last bit arrived at the current switch.
+    inet::clocktime_t switchIngressClockTime = 0;
+
+    // True after a switch input MAC has recorded the ingress time.
+    bool hasSwitchIngressTime = false;
+    
 	
     // preamble (7)
     // SFD (1)

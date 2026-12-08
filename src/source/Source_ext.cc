@@ -56,7 +56,7 @@ namespace afdx {
             return;
         }
         
-        inet::clocktime_t interval = par("interArrivalTime"); // TODO: do we have to retrieve it each time?
+        inet::clocktime_t interval = par("interArrivalTime"); 
         if (interval <= 0) {
             throw cRuntimeError("interArriveTime must be positive.");
         }

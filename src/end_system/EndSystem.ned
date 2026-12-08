@@ -53,9 +53,11 @@ module EndSystem
         }
         macB: MAC {
             @display("p=218.0246,58.71644");
+            clockModule = default("^.clock"); // EndSystem.clock
         }
         macA: MAC {
             @display("p=218.0246,33.682297");
+            clockModule = default("^.clock"); // EndSystem.clock
         }
         txQueueA: PassiveQueue {
             @display("p=182.74922,16.385983");

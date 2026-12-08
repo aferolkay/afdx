@@ -11,89 +11,105 @@
  * In this model byte-based is applied. ACi is decreased as received frame's size each, not Smax.
  * */
 #include "TrafficPolicy.h"
+
+#include "inet/clock/contract/IClock.h"
+#include "inet/common/ModuleAccess.h"
 #include "messages/AFDXMessage_m.h"
+#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 
-Define_Module(TrafficPolicy);
+    Define_Module(TrafficPolicy);
 
-void TrafficPolicy::initialize()
-{
-    bandwidthMbps = par("bandwidth").intValue();
-    minJitter = par("minJitter").doubleValue();
-    minJitter /= 1000;
-}
-
-void TrafficPolicy::handleMessage(cMessage *msg)
-{
-    const int phyOverhead_bit = 20 * 8;
-    AFDXMessage *afdxMessage = check_and_cast<AFDXMessage*>(msg);
-    int VLid = afdxMessage->getVirtualLinkId();
-    int rho_bit = (afdxMessage->getRho()); // rho: mb/sec
-    int sigma_bit = afdxMessage->getSigma();
-    int frameSize_bit = afdxMessage->getBitLength() + phyOverhead_bit;
-    double obtainedCredit_bit = 0;
-    bool isTokenSufficient = true;
-    TokenBucketMap_t::iterator itr = tokenBucket.find(VLid);
-
-    bool isRecordCreditEnabled = false;
-    NetworkStatistics::SwitchDefinition sw = NetworkStatistics::getInstance()->getSwitchDefinition(this);
-    if (NetworkStatistics::getInstance()->isInSwitchAPort(sw)) {
-        isRecordCreditEnabled = true;
+    void TrafficPolicy::initialize()
+    {
+        bandwidthMbps = par("bandwidth").intValue(); /* Note: seems like it is unused. */
+        minJitter = par("minJitter").doubleValue(); /* Note: seems like it is unused. */
+        clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
     }
 
-    double timeDiff_s = 0;
-    if (itr == tokenBucket.end()) {
-        tokenBucket[VLid] = sigma_bit;
-        if (isRecordCreditEnabled)
-            afdx::NetworkStatistics::getInstance()->record(CREDIT_PER_VL_PER_SW, afdxMessage->getVirtualLinkId(),
-                    tokenBucket[VLid], sw.index);
-    }
-    else {
-        timeDiff_s = simTime().dbl() - lastTime[VLid];
-        obtainedCredit_bit = timeDiff_s * rho_bit;
-
-        if (tokenBucket[VLid] + obtainedCredit_bit > sigma_bit) {
-            tokenBucket[VLid] = sigma_bit;
+    void TrafficPolicy::handleMessage(cMessage *msg)
+    {
+        const size_t phyOverhead_bit   = 20 * 8;
+        const auto *afdxMessage     = check_and_cast<AFDXMessage*>(msg);
+        const int vlId              = afdxMessage->getVirtualLinkId();
+        const double rho_bps        = afdxMessage->getRho();
+        const double sigma_bit      = afdxMessage->getSigma();
+        const size_t frameSize_bit     = afdxMessage->getBitLength() + phyOverhead_bit;
+        const auto moduleTime       = clock->getClockTime();
+        
+        bool record = false;
+        NetworkStatistics::SwitchDefinition sw = NetworkStatistics::getInstance()->getSwitchDefinition(this);
+        if (NetworkStatistics::getInstance()->isInSwitchAPort(sw)) {
+            record = true;
         }
-        else {
-            tokenBucket[VLid] += obtainedCredit_bit;
+        
+        if (tokenBuckets.find(vlId) == tokenBuckets.end()) {
+            tokenBuckets[vlId] = {.credit = static_cast<double>(sigma_bit), .lastHit = moduleTime};
         }
-        if (isRecordCreditEnabled)
-            afdx::NetworkStatistics::getInstance()->record(CREDIT_PER_VL_PER_SW, afdxMessage->getVirtualLinkId(),
-                    tokenBucket[VLid], sw.index);
-    }
-    if (tokenBucket[VLid] < frameSize_bit) {
-        isTokenSufficient = false;
-        int diff = tokenBucket[VLid] - frameSize_bit;
-        if (isRecordCreditEnabled) {
-            afdx::NetworkStatistics::getInstance()->record(CREDIT_PER_VL_PER_SW, afdxMessage->getVirtualLinkId(), diff,
+
+        auto& tokenBucket = tokenBuckets[vlId];
+        const auto timeDiff = moduleTime - tokenBucket.lastHit;
+        const double accumulatedCredit_bit = timeDiff.dbl() * rho_bps;
+        const double accumulatedTokenVolume = std::min(
+            static_cast<double>(sigma_bit), 
+            (tokenBucket.credit + accumulatedCredit_bit));
+        
+        tokenBucket.lastHit = moduleTime;
+        tokenBucket.credit = accumulatedTokenVolume;
+
+        if (record) {
+            NetworkStatistics::getInstance()->record(
+                CREDIT_PER_VL_PER_SW, 
+                vlId,
+                tokenBucket.credit, 
+                sw.index);
+        }
+
+        bool isTokenSufficient = tokenBucket.credit >= frameSize_bit;
+        if (!isTokenSufficient) {
+            double diff = tokenBucket.credit - static_cast<double>(frameSize_bit);
+            if (record) {
+                
+                NetworkStatistics::getInstance()->record(
+                    CREDIT_PER_VL_PER_SW, 
+                    vlId, 
+                    diff,
                     sw.index);
-            afdx::NetworkStatistics::getInstance()->record(CREDIT_PER_VL_PER_SW, afdxMessage->getVirtualLinkId(),
-                    tokenBucket[VLid], sw.index);
+                
+                NetworkStatistics::getInstance()->record(
+                    CREDIT_PER_VL_PER_SW, 
+                    vlId,
+                    tokenBucket.credit, 
+                    sw.index);
+
+                NetworkStatistics::getInstance()->record(
+                    DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL,
+                    vlId, 
+                    sw.index);
+
+                std::cout << "TOKEN_INSUFFICIENT (VL:" << vlId << ") SW:" << sw.index << endl;
+            }
+
+            delete msg;
+
+            return;
         }
-    }
-    else {
-        tokenBucket[VLid] -= frameSize_bit;
-        if (isRecordCreditEnabled)
-            afdx::NetworkStatistics::getInstance()->record(CREDIT_PER_VL_PER_SW, afdxMessage->getVirtualLinkId(),
-                    tokenBucket[VLid], sw.index);
-    }
-
-    if (isTokenSufficient) {
+    
+        tokenBucket.credit -= static_cast<double>(frameSize_bit);
+            
+        if (record) {
+            NetworkStatistics::getInstance()->record(
+                CREDIT_PER_VL_PER_SW, 
+                vlId,
+                tokenBucket.credit,
+                sw.index);
+        }
+        
         send(msg, "out");
+        
+        return;
     }
-    else {
-        if (isRecordCreditEnabled)
-            NetworkStatistics::getInstance()->record(afdx::DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL,
-                    afdxMessage->getVirtualLinkId(), sw.index);
-        std::cout << "TOKEN_INSUFFICIENT (VL:" << VLid << ") SW:" << sw.index << endl;
-        delete msg;
-    }
-    lastTime[VLid] = simTime().dbl();
-}
 
-}
-;
-// namespace afdx
+}; // namespace afdx
 

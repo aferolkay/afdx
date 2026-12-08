@@ -31,9 +31,13 @@ module SwitchPort
         trafficPolicy: TrafficPolicy {
             @display("p=253,79");
             minJitter = 40us;
+            clockModule = default("^.^.clock"); // SwitchPort.Switch.clock
         }
         mac: MAC {
             @display("p=52,79");
+            clockModule = default("^.^.clock"); // SwitchPort.Switch.clock
+            enforceSwitchMaxDelay = true;
+            maxFrameAge = default(parent.maxPacketAge);
         }
         txQueue: PassiveQueue {
             @display("p=253,169");

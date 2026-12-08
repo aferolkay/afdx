@@ -42,7 +42,7 @@ namespace afdx {
             using VirtualLinkId = int;
 
             std::map<VirtualLinkId, VirtualLinkState> vlStates;
-            inet::IClock *clock = nullptr;
+            inet::IClock *clock = nullptr; /* parent module's free running clock */
             int maxFramesStored; 
     };
 

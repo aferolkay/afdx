@@ -19,7 +19,7 @@ namespace afdx {
     class Source_ext : public SourceBase
     {
         private:
-            inet::IClock *clock = nullptr;
+            inet::IClock *clock = nullptr; /* parent module's free running clock */
             inet::ClockEvent *generationTimer = nullptr;
 
             inet::clocktime_t startTime;

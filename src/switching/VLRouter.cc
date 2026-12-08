@@ -14,99 +14,99 @@
  *  -> TODO If VL-ID is not found in the VL-table, it should be deleted.
  * */
 #include "VLRouter.h"
-#include <fstream>
 
-#define APPLY_PACKET_DROP_TEST  0
+#include <fstream>
 
 namespace afdx {
 
-Define_Module(VLRouter);
+    Define_Module(VLRouter);
 
-void VLRouter::initialize()
-{
-    this->configTableName = par("configTableName").str();
-    this->configTableName = this->configTableName.substr(1, this->configTableName.length() - 2);
-    this->getVirtualLinkToPortMappings(this->vlToOutPortMappings, configTableName.c_str());
-}
-
-void VLRouter::handleMessage(cMessage *msg)
-{
-    AFDXMessage *afdx_msg = check_and_cast<AFDXMessage*>(msg);
-    this->routePacket(this->vlToOutPortMappings, afdx_msg);
-    delete afdx_msg;
-}
-
-void VLRouter::getVirtualLinkToPortMappings(VirtualLinkIdToPortMap_t &VLToPortMapping, const char *fileName)
-{
-    std::ifstream fileStream(fileName);
-
-    if (!(fileStream.good())) {
-        throw std::runtime_error(std::string("VL Table Not Found!"));
+    void VLRouter::initialize()
+    {
+        const std::string rawFileName = par("configTableName").str();
+        
+        configTableName = rawFileName.substr(1, rawFileName.size() - 2); /* crop first and last characters */
+        readVirtualLinkPortMapping(configTableName);
     }
 
-    std::size_t indexBegin;
-    std::size_t indexEnd;
+    void VLRouter::handleMessage(cMessage *msg)
+    {
+        AFDXMessage *afdx_msg = check_and_cast<AFDXMessage*>(msg);
+        routePacket(afdx_msg);
+        delete afdx_msg;
+    }
 
-    int key, value;
+    void VLRouter::readVirtualLinkPortMapping(const std::string file)
+    {
+        std::ifstream fileStream(file);
 
-    for (std::string line; std::getline(fileStream, line);) {
-        indexBegin = 0;
-        indexEnd = 0;
-
-        if (line.empty() || line.at(0) == '*') {
-            continue;
+        if (!(fileStream.good())) {
+            throw std::runtime_error(std::string("VL Table Not Found!"));
         }
 
-        if ((indexEnd = line.find(':')) == line.npos) {
-            throw std::runtime_error(std::string("Invalid VL Table!"));
-        }
+        std::size_t indexBegin;
+        std::size_t indexEnd;
 
-        key = std::stoi(line.substr(indexBegin, indexEnd), 0, 16);
+        int key, value;
 
-        if ((indexEnd = line.find('{')) == line.npos) {
-            throw std::runtime_error(std::string("Invalid VL Table!"));
-        }
+        for (std::string line; std::getline(fileStream, line);) {
+            indexBegin = 0;
+            indexEnd = 0;
 
-        indexBegin = indexEnd + 1;
+            if (line.empty() || line.at(0) == '*') {
+                continue;
+            }
 
-        while (((indexEnd = line.find(',', indexBegin)) != line.npos)) {
-            value = std::stoi(line.substr(indexBegin, indexEnd));
+            if ((indexEnd = line.find(':')) == line.npos) {
+                throw std::runtime_error(std::string("Invalid VL Table!"));
+            }
+
+            key = std::stoi(line.substr(indexBegin, indexEnd), 0, 16);
+
+            if ((indexEnd = line.find('{')) == line.npos) {
+                throw std::runtime_error(std::string("Invalid VL Table!"));
+            }
+
             indexBegin = indexEnd + 1;
 
-            VLToPortMapping.insert(std::pair<int, int>(key, value));
-        }
+            while (((indexEnd = line.find(',', indexBegin)) != line.npos)) {
+                value = std::stoi(line.substr(indexBegin, indexEnd));
+                indexBegin = indexEnd + 1;
 
-        if ((indexEnd = line.find('}', indexBegin)) != line.npos) {
+                vlToOutPortMappings.insert(std::pair<int, int>(key, value));
+            }
+
+            if ((indexEnd = line.find('}', indexBegin)) == line.npos) {
+                throw std::runtime_error(std::string("Invalid VL Table!"));
+            }
+            
             value = std::stoi(line.substr(indexBegin, indexEnd));
 
-            VLToPortMapping.insert(std::pair<int, int>(key, value));
+            vlToOutPortMappings.insert(std::pair<int, int>(key, value));
+            
         }
-        else {
-            throw std::runtime_error(std::string("Invalid VL Table!"));
-        }
+
+        fileStream.close();
     }
 
-    fileStream.close();
-}
+    void VLRouter::routePacket(AFDXMessage *afdxMessage)
+    {
+        const int vlId = afdxMessage->getVirtualLinkId();
+        const auto [portFirst, portEnd] = vlToOutPortMappings.equal_range(vlId);
 
-void VLRouter::routePacket(VirtualLinkIdToPortMap_t &vlToPortMapping, AFDXMessage *afdxMessage)
-{
-    int vlId = afdxMessage->getVirtualLinkId();
-    auto keyValuePairs = vlToPortMapping.equal_range(vlId);
-
-    if (keyValuePairs.first != keyValuePairs.second) {
-        for (auto itr = keyValuePairs.first; itr != keyValuePairs.second; ++itr) {
-            EV_INFO << "VL Routing... [ ID: 0x" << std::hex << itr->first << " - PORT:" << std::dec << itr->second
-                    << " ]" << std::endl;
-            send((cMessage*) afdxMessage->dup(), "out", itr->second);
+        if (portFirst == portEnd) {
+            throw std::runtime_error(std::string("Key Not Found in VL Table!"));
         }
-    }
-    else {
-        throw std::runtime_error(std::string("Key Not Found in VL Table!"));
-    }
-}
+        
+        for (auto iterator = portFirst; iterator != portEnd; ++iterator) {
+            
+            send((cMessage*) afdxMessage->dup(), "out", iterator->second);
 
-}
-;
-// namespace afdx
+            EV_INFO << "Routing VL[0x" << std::hex << iterator->first << "] -->  PORT[" 
+                    << std::dec << iterator->second << "]" << std::endl;
+        }
+        
+    }
+
+}; // namespace afdx
 

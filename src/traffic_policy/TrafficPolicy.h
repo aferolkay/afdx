@@ -12,29 +12,30 @@
 #include <map>
 
 #include "AFDXDefs.h"
-#include "statistics/NetworkStatistics.h"
+#include "inet/clock/contract/ClockTime.h"
+#include "inet/clock/contract/IClock.h"
 
 namespace afdx {
 
-class TrafficPolicy : public cSimpleModule
-{
-private:
-    typedef int VirtualLinkId_t;
-    typedef double TokenCredit_t;
-    typedef std::map<VirtualLinkId_t, TokenCredit_t> TokenBucketMap_t;
-    typedef std::map<VirtualLinkId_t, double> LastTimeRecordMap_t;
-    TokenBucketMap_t tokenBucket;
-    LastTimeRecordMap_t lastTime;
-    double minJitter;
-    int bandwidthMbps;
+    class TrafficPolicy : public cSimpleModule
+    {
+        protected:
+            virtual void initialize();
+            virtual void handleMessage(cMessage *msg);
+    
+        private:
+            struct TokenBucketState {
+                double credit;
+                inet::clocktime_t lastHit;
+            };
+            using VirtualLinkId = int;
+            
+            std::map<VirtualLinkId, TokenBucketState> tokenBuckets;
+            double minJitter; /* Note: seems like it is unused. */
+            int bandwidthMbps; /* Note: seems like it is unused. */
+            inet::IClock *clock; /* parent module's free running clock */
+    };
 
-protected:
-    virtual void initialize();
-    virtual void handleMessage(cMessage *msg);
-};
-
-}
-;
-// namespace afdx
+}; // namespace afdx
 
 #endif

@@ -18,6 +18,7 @@ simple TrafficPolicy
     @display("i=block/bucket");
     int bandwidth = default(100); // for max token bucket calculation
     double minJitter @unit(ms) = default(40us);   // maximum allowed jitter 
+    string clockModule = default("^.^.clock");  // inherit clock from the parent module 
     gates:
         input in;
         output out;

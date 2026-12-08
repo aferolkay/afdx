@@ -15,22 +15,23 @@
 
 namespace afdx {
 
-class VLRouter : public cSimpleModule
-{
-private:
-    typedef std::multimap<int, int> VirtualLinkIdToPortMap_t;
-    VirtualLinkIdToPortMap_t vlToOutPortMappings;
-    void getVirtualLinkToPortMappings(VirtualLinkIdToPortMap_t &vlToPortMapping, const char *fileName);
-    void routePacket(VirtualLinkIdToPortMap_t &VLToPortMapping, AFDXMessage *afdxMessage);
+    class VLRouter : public cSimpleModule
+    {
+        using VirtualLinkPorts = std::multimap<int, int>;
+        
+        protected:
+            virtual void initialize();
+            virtual void handleMessage(cMessage *msg);
+            
+        private:
+            void readVirtualLinkPortMapping(const std::string file);
+            void routePacket(AFDXMessage *afdxMessage);
+            
+        private:
+            std::string configTableName;
+            VirtualLinkPorts vlToOutPortMappings;
+    };
 
-protected:
-    virtual void initialize();
-    virtual void handleMessage(cMessage *msg);
-    std::string configTableName;
-};
-
-}
-;
-// namespace afdx
+}; // namespace afdx
 
 #endif
