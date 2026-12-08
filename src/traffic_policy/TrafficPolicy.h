@@ -12,6 +12,7 @@
 #include <map>
 
 #include "AFDXDefs.h"
+#include "inet/clock/contract/ClockTime.h"
 #include "inet/clock/contract/IClock.h"
 
 namespace afdx {
@@ -25,7 +26,7 @@ namespace afdx {
         private:
             struct TokenBucketState {
                 double credit;
-                double lastHit;
+                inet::clocktime_t lastHit;
             };
             using VirtualLinkId = int;
             

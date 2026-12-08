@@ -30,13 +30,13 @@ namespace afdx {
 
     void TrafficPolicy::handleMessage(cMessage *msg)
     {
-        const int phyOverhead_bit   = 20 * 8;
+        const size_t phyOverhead_bit   = 20 * 8;
         const auto *afdxMessage     = check_and_cast<AFDXMessage*>(msg);
         const int vlId              = afdxMessage->getVirtualLinkId();
-        const int rho_bit           = afdxMessage->getRho(); // rho: mb/sec
-        const int sigma_bit         = afdxMessage->getSigma();
-        const int frameSize_bit     = afdxMessage->getBitLength() + phyOverhead_bit;
-        const double moduleTime     = clock->getClockTime().dbl();
+        const double rho_bps        = afdxMessage->getRho();
+        const double sigma_bit      = afdxMessage->getSigma();
+        const size_t frameSize_bit     = afdxMessage->getBitLength() + phyOverhead_bit;
+        const auto moduleTime       = clock->getClockTime();
         
         bool record = false;
         NetworkStatistics::SwitchDefinition sw = NetworkStatistics::getInstance()->getSwitchDefinition(this);
@@ -49,8 +49,8 @@ namespace afdx {
         }
 
         auto& tokenBucket = tokenBuckets[vlId];
-        const double timeDiff_s = moduleTime - tokenBucket.lastHit;
-        const double accumulatedCredit_bit = timeDiff_s * rho_bit;
+        const auto timeDiff = moduleTime - tokenBucket.lastHit;
+        const double accumulatedCredit_bit = timeDiff.dbl() * rho_bps;
         const double accumulatedTokenVolume = std::min(
             static_cast<double>(sigma_bit), 
             (tokenBucket.credit + accumulatedCredit_bit));
@@ -68,8 +68,7 @@ namespace afdx {
 
         bool isTokenSufficient = tokenBucket.credit >= frameSize_bit;
         if (!isTokenSufficient) {
-            isTokenSufficient = false;
-            int diff = tokenBucket.credit - frameSize_bit;
+            double diff = tokenBucket.credit - static_cast<double>(frameSize_bit);
             if (record) {
                 
                 NetworkStatistics::getInstance()->record(
