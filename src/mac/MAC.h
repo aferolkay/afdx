@@ -43,7 +43,7 @@ namespace afdx {
             cMessage *endServiceMsg;
             bool enforceSwitchMaxDelay = false;
             inet::clocktime_t maxFrameAge;
-            inet::IClock *clock;
+            inet::IClock *clock; /* parent module's free running clock */
     };
 }; // namespace afdx
 

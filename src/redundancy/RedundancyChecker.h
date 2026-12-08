@@ -27,7 +27,7 @@ namespace afdx {
         private:
             bool isEnabled;
             
-            inet::IClock *clock = nullptr;
+            inet::IClock *clock = nullptr; /* parent module's free running clock */
             inet::clocktime_t skewMax;
 
             struct PreviousFrame {
