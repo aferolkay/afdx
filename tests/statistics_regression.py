@@ -8,6 +8,7 @@ Both checkouts must already have debug builds. Results/logs stay in --output.
 import argparse
 from collections import defaultdict
 from decimal import Decimal
+import filecmp
 import math
 from pathlib import Path
 import re
@@ -47,8 +48,10 @@ def run(root, config, overrides, output, extra=None):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     (output / 'run.log').write_text(result.stdout)
     fingerprints = re.findall(r'calculated: ([0-9a-f-]+/etplnckr)', result.stdout)
+    error = re.search(r'<!> Error: (.+)', result.stdout)
+    detail = f'\nOMNeT++: {error[1]}' if error else ''
     require(fingerprints and 'Calling finish()' in result.stdout,
-            f'run failed; see {output / "run.log"}')
+            f'run failed in {root}{detail}\nFull log: {output / "run.log"}')
     # A dummy expected fingerprint intentionally fails after the completed run.
     require('Segmentation fault' not in result.stdout and result.returncode in (0, 1),
             f'run crashed; see {output / "run.log"}')
@@ -106,6 +109,18 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('/tmp/afdx-statistics-regression'))
     args = parser.parse_args()
     args.output = args.output.resolve()
+    baseline = args.baseline_root.resolve()
+    require(baseline != ROOT, '--baseline-root must point to a separate master checkout')
+    for root in (baseline, ROOT):
+        require((root / 'src/afdx_dbg').is_file(),
+                f'missing debug executable: {root / "src/afdx_dbg"}; build this checkout first')
+        require((root / 'simulations/ClockDrift.ini').is_file(),
+                f'missing simulation configuration: {root / "simulations/ClockDrift.ini"}')
+    require(not filecmp.cmp(baseline / 'src/afdx_dbg', ROOT / 'src/afdx_dbg', shallow=False),
+            'master and refactored executables are identical. The baseline needs its own build, '
+            'using master sources. A copied refactored executable cannot run master NED files. '
+            f'Rebuild with: make -C {baseline / "src"} MODE=debug -B -j4 '
+            '(after sourcing OMNeT++ setenv).')
     for label, config, overrides in SCENARIOS:
         olddir, newdir = args.output / label / 'master', args.output / label / 'refactored'
         old = run(args.baseline_root.resolve(), config, overrides, olddir)
@@ -138,4 +153,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (AssertionError, OSError, ValueError) as exc:
+        sys.exit(f'Error: {exc}')
