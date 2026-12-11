@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
+import afdx.statistics.NetworkStatistics;
 import afdx.EndSystem;
 import afdx.Switch;
 import afdx.switching.Switch;
@@ -33,6 +34,9 @@ network AutoNetwork
         SwitchB[numberOfSwitches]: Switch {
             @display("p=249.484,294.494,m,2,100,100");
             noOfPorts = 24;
+        }
+        statistics: NetworkStatistics {
+            @display("p=500,50");
         }
     connections allowunconnected:
         for i=0..numberOfConnections-1 {

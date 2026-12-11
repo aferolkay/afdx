@@ -38,12 +38,10 @@ namespace afdx {
         const size_t frameSize_bit     = afdxMessage->getBitLength() + phyOverhead_bit;
         const auto moduleTime       = clock->getClockTime();
         
-        bool record = false;
-        NetworkStatistics::SwitchDefinition sw = NetworkStatistics::getInstance()->getSwitchDefinition(this);
-        if (NetworkStatistics::getInstance()->isInSwitchAPort(sw)) {
-            record = true;
-        }
-        
+        auto *statistics = NetworkStatistics::get(this);
+        const auto port = NetworkStatistics::locateSwitchPort(this);
+        const bool record = port.recorded();
+
         if (tokenBuckets.find(vlId) == tokenBuckets.end()) {
             tokenBuckets[vlId] = {.credit = static_cast<double>(sigma_bit), .lastHit = moduleTime};
         }
@@ -58,37 +56,15 @@ namespace afdx {
         tokenBucket.lastHit = moduleTime;
         tokenBucket.credit = accumulatedTokenVolume;
 
-        if (record) {
-            NetworkStatistics::getInstance()->record(
-                CREDIT_PER_VL_PER_SW, 
-                vlId,
-                tokenBucket.credit, 
-                sw.index);
-        }
+        if (record)
+            statistics->recordTokenCredit(port.switchIndex, vlId, tokenBucket.credit);
 
         bool isTokenSufficient = tokenBucket.credit >= frameSize_bit;
         if (!isTokenSufficient) {
-            double diff = tokenBucket.credit - static_cast<double>(frameSize_bit);
             if (record) {
-                
-                NetworkStatistics::getInstance()->record(
-                    CREDIT_PER_VL_PER_SW, 
-                    vlId, 
-                    diff,
-                    sw.index);
-                
-                NetworkStatistics::getInstance()->record(
-                    CREDIT_PER_VL_PER_SW, 
-                    vlId,
-                    tokenBucket.credit, 
-                    sw.index);
-
-                NetworkStatistics::getInstance()->record(
-                    DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL,
-                    vlId, 
-                    sw.index);
-
-                std::cout << "TOKEN_INSUFFICIENT (VL:" << vlId << ") SW:" << sw.index << endl;
+                statistics->recordPolicyDrop(port.switchIndex, vlId,
+                    static_cast<double>(frameSize_bit) - tokenBucket.credit);
+                EV_INFO << "TOKEN_INSUFFICIENT (VL:" << vlId << ") SW:" << port.switchIndex << endl;
             }
 
             delete msg;
@@ -98,14 +74,9 @@ namespace afdx {
     
         tokenBucket.credit -= static_cast<double>(frameSize_bit);
             
-        if (record) {
-            NetworkStatistics::getInstance()->record(
-                CREDIT_PER_VL_PER_SW, 
-                vlId,
-                tokenBucket.credit,
-                sw.index);
-        }
-        
+        if (record)
+            statistics->recordTokenCredit(port.switchIndex, vlId, tokenBucket.credit);
+
         send(msg, "out");
         
         return;

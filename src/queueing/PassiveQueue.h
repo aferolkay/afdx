@@ -44,14 +44,10 @@ namespace afdx {
             size_t storedBits;
             SelectionStrategy *selectionStrategy = nullptr;
 
-            /* statistics related */
-            // simsignal_t droppedSignal;
-            // simsignal_t queueLengthSignal;
-            // simsignal_t queueingTimeSignal;
-            NetworkStatistics *recorder = NetworkStatistics::getInstance();
-            NetworkStatistics::SwitchDefinition parentSwitchQuery;
+            NetworkStatistics *recorder = nullptr;
+            NetworkStatistics::SwitchPort statisticsPort;
             bool belongsSwitchPortA = false;
-            int switchPortIndex = -1;
+
     };
 
 }; //namespace

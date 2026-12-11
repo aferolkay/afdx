@@ -1,42 +1,23 @@
 #!/usr/bin/env python3
 """Inspect an oscillator's rate changes and BAG releases from an OMNeT++ vector file."""
 import argparse
-import shlex
 from bisect import bisect_right
 from decimal import Decimal
 from pathlib import Path
+from statistics_vectors import read_vectors as load_vectors
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT = ROOT / 'simulations/results/random-drift-check/RandomDriftCheck-#0.vec'
 DRIFT = ('AutoNetwork.ESGroup[0].clock.oscillator', 'driftRateChanged:vector')
-BAG = ('AutoNetwork.ESGroup[0].redundancyController', 'ESBagLatency_VL1000')
+BAG = 'bagWaitTime[vl=0x1000]:vector'
 
 
 def read_vectors(path):
-    wanted = {DRIFT, BAG}
-    ids = {}
-    data = {key: [] for key in wanted}
-    try:
-        with path.open(encoding='utf-8') as stream:
-            for line in stream:
-                if line.startswith('vector '):
-                    f = shlex.split(line)
-                    if len(f) >= 5 and tuple(f[2:4]) in wanted:
-                        key = tuple(f[2:4])
-                        if key in ids.values() or f[4] != 'ETV':
-                            raise ValueError(f'duplicate or unsupported vector: {key}')
-                        ids[f[1]] = key
-                elif line and line[0].isdigit():
-                    f = line.split()
-                    if f[0] in ids:
-                        if len(f) != 4:
-                            raise ValueError(f'invalid data row: {line.rstrip()}')
-                        data[ids[f[0]]].append((Decimal(f[2]), Decimal(f[3])))
-    except OSError as exc:
-        raise ValueError(f'cannot read {path}: {exc}') from exc
-    missing = wanted - set(ids.values())
-    if missing:
-        raise ValueError(f'missing vectors: {missing}')
+    vectors = load_vectors(path, {DRIFT, BAG})
+    bag = [samples for (_, name), samples in vectors.items() if name == BAG]
+    if len(bag) != 1:
+        raise ValueError('expected one BAG vector for VL 0x1000')
+    data = {DRIFT: vectors[DRIFT], BAG: bag[0]}
     if not data[DRIFT] or len(data[BAG]) < 2:
         raise ValueError('not enough drift readings or BAG releases')
     return data

@@ -1,406 +1,168 @@
-//
 // Copyright (C) 2022 Ipek Gokce
 //
 // SPDX-License-Identifier: LGPL-3.0-or-later
-//
+#include "NetworkStatistics.h"
+#include <sstream>
 
-#include "statistics/NetworkStatistics.h"
+using namespace omnetpp;
+
 namespace afdx {
 
-NetworkStatistics *NetworkStatistics::instance_ = nullptr;
-NetworkStatistics::NetworkStatistics()
+Define_Module(NetworkStatistics);
+
+NetworkStatistics *NetworkStatistics::get(cComponent *caller)
 {
+    return check_and_cast<NetworkStatistics *>(caller->getSimulation()->getSystemModule()->getSubmodule("statistics"));
 }
-NetworkStatistics* NetworkStatistics::getInstance()
+
+NetworkStatistics::SwitchPort NetworkStatistics::locateSwitchPort(cModule *module)
 {
-    if (instance_ == nullptr) {
-        instance_ = new NetworkStatistics();
+    SwitchPort result;
+    for (auto *ancestor = module; ancestor; ancestor = ancestor->getParentModule()) {
+        const std::string name = ancestor->getName();
+        if (name == "switchPort")
+            result.portIndex = ancestor->getIndex();
+        if (name == "SwitchA" || name == "SwitchB") {
+            result.switchIndex = ancestor->getIndex();
+            result.networkA = name == "SwitchA";
+            break;
+        }
     }
-    return instance_;
+    return result;
 }
 
-std::string NetworkStatistics::toHexString(int num)
+std::string NetworkStatistics::vlDimension(int vl)
 {
-    std::stringstream ss;
-    ss << std::hex << num;
-    return ss.str();
+    std::ostringstream out;
+    out << "vl=0x" << std::hex << vl;
+    return out.str();
 }
 
-void NetworkStatistics::createRecorder(RecordType_t type, VLID_t vlid, int index)
+std::string NetworkStatistics::switchDimension(int index)
 {
-    RecordPerVL_t *recorPerVl = NULL;
-    RecordPerVLPerIndex_t *recordPerVLPerIndex = NULL;
-
-    std::string name = "";
-
-    switch (type) {
-        case ES_TOTAL_LATENCY_PER_VL: {
-            recorPerVl = &ESTotalLatencyRecorder;
-            name = "ESTotalLatency_VL" + toHexString(vlid);
-            break;
-        }
-        case ES_SCHEDULING_LATENCY_PER_VL: {
-            recorPerVl = &ESSchedulingLatencyRecorder;
-            name = "ESSchedulingLatency_VL" + toHexString(vlid);
-            break;
-        }
-        case ES_BAG_LATENCY_PER_VL: {
-            recorPerVl = &ESBaggingLatencyRecorder;
-            name = "ESBagLatency_VL" + toHexString(vlid);
-            break;
-        }
-        case DROPPED_FRAMES_IN_QUEUE_PER_VL: {
-            recorPerVl = &droppedFramesRecorderInQueue;
-            name = "DroppedFrameQueue_VL" + toHexString(vlid);
-            break;
-        }
-        case DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL: {
-            recorPerVl = &droppedFramesRecorderInTrafficPolicy;
-            name = "DroppedFrameTraffPol_VL" + toHexString(vlid);
-            break;
-        }
-        case TRAFFIC_SOURCE_PER_VL: {
-            recorPerVl = &sourceRecorder;
-            name = "TrafficSource_VL" + toHexString(vlid);
-            break;
-        }
-        case E2E_LATENCY_PER_VL: {
-            recorPerVl = &e2eLatency;
-            name = "E2ELatency_VL" + toHexString(vlid);
-            break;
-        }
-        case CREDIT_PER_VL_PER_SW: {
-            //index = switch index
-            recordPerVLPerIndex = &creditsAtSw;
-            name = "TokenBucketCredit#SW" + std::to_string(index) + "_VL" + toHexString(vlid);
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_VL_PER_SW: {
-            //index = switch index
-            recordPerVLPerIndex = &swQueueingTimePV;
-            name = "SWQueueingTime#SW" + std::to_string(index) + "_VL" + toHexString(vlid);
-            break;
-        }
-        case E2E_LATENCY_PER_VL_PER_RECEIVER_ES: {
-            recordPerVLPerIndex = &e2eLatencyAtRxES;
-            name = "LatencyAt#ES" + std::to_string(index) + "_VL" + toHexString(vlid);
-            break;
-        }
-        default: {
-            std::cout << "NetworkStatistics::create::default - 1";
-            break;
-        }
-    }
-
-    if (index == -1) {
-        // vlid is the key for the map
-        if (recorPerVl->end() == recorPerVl->find(vlid)) {
-            cOutVector *temp = new cOutVector;
-            temp->setName(name.c_str());
-            (*recorPerVl)[vlid] = temp;
-        }
-    }
-    else {
-        KeyForRecordPerVLPerIndex_t key;
-        key.index = index;
-        key.vlid = vlid;
-
-        if (recordPerVLPerIndex->end() == recordPerVLPerIndex->find(key)) {
-            cOutVector *temp = new cOutVector;
-            temp->setName(name.c_str());
-            (*recordPerVLPerIndex)[key] = temp;
-        }
-    }
+    return "switch=" + std::to_string(index);
 }
 
-void NetworkStatistics::createRecorder(RecordType_t type, SwitchDefinition sw, int index)
+std::string NetworkStatistics::portDimensions(const SwitchPort& port)
 {
-    RecordPerSW_t *recordPerSW = NULL;
-    RecordPerSWPerIndex_t *recordPerSWPerIndex = NULL;
-    std::string name = "";
-    switch (type) {
-        case SWITCH_QUEUE_LENGTH_PER_SWITCH: {
-            recordPerSW = &swQueueLengthPSRecorder;
-            name = "SWQueueLength_SW" + std::to_string(sw.index);
-            break;
-        }
-        case SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT: {
-            //index = ES index
-            recordPerSWPerIndex = &swQueueingLenPerSwPerPort;
-            name = "SWQueueLength#Port" + std::to_string(index) + "_SW" + std::to_string(sw.index);
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_SW_PER_PORT: {
-            //index = ES index
-            recordPerSWPerIndex = &swQueueingTimePerSwPerPort;
-            name = "SWQueueingTime#Port" + std::to_string(index) + "_SW" + std::to_string(sw.index);
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_SWITCH: {
-            recordPerSW = &swQueueingTimePSRecorder;
-            name = "SWQueueingTime_SW" + std::to_string(sw.index);
-            break;
-        }
-        default: {
-            std::cout << "NetworkStatistics::create::default - 2";
-            break;
-        }
-    }
-
-    if (index == -1) {
-        if (recordPerSW->end() == recordPerSW->find(sw.index)) {
-            cOutVector *temp = new cOutVector;
-            temp->setName(name.c_str());
-            if (sw.isA)
-                (*recordPerSW)[sw.index] = temp;
-        }
-    }
-    else {
-        KeyForRecordPerSWPerIndex_t key;
-        key.index = index;
-        key.sw = sw;
-        if (recordPerSWPerIndex->end() == recordPerSWPerIndex->find(key)) {
-            cOutVector *temp = new cOutVector;
-            temp->setName(name.c_str());
-            if (sw.isA)
-                (*recordPerSWPerIndex)[key] = temp;
-        }
-    }
-
+    return switchDimension(port.switchIndex) + ",port=" + std::to_string(port.portIndex);
 }
 
-void NetworkStatistics::createQueueLengthCounterInBit(SwitchDefinition s)
+simsignal_t NetworkStatistics::statistic(const char *metric, const std::string& dimensions, const char *kind)
 {
-    if ((-1 != s.index) && s.isA) {
-        this->queueCounterPerSwitch[s.index] = 0;
-        this->queueCounterInBitPerSwitch[s.index] = 0;
-    }
+    const std::string name = std::string(metric) + "[" + dimensions + "]";
+    auto found = signals.find(name);
+    if (found != signals.end())
+        return found->second;
 
+    const auto signal = registerSignal(name.c_str());
+    properties.emplace_back(new cProperty(*getProperties()->get("statisticTemplate", kind)));
+    auto& property = *properties.back();
+    property.addKey("title");
+    property.setValue("title", 0, name.c_str());
+    property.addKey("metric");
+    property.setValue("metric", 0, metric);
+    // Also expose each dimension as a result attribute for table/pivot analysis.
+    std::istringstream fields(dimensions);
+    std::string field;
+    while (std::getline(fields, field, ',')) {
+        const auto equals = field.find('=');
+        const auto key = field.substr(0, equals);
+        property.addKey(key.c_str());
+        property.setValue(key.c_str(), 0, field.substr(equals + 1).c_str());
+    }
+    getEnvir()->addResultRecorders(this, signal, name.c_str(), &property);
+    signals.emplace(name, signal);
+    return signal;
 }
-int NetworkStatistics::getQueueLengthCountInBit(SwitchDefinition s)
+
+void NetworkStatistics::sample(const char *metric, const std::string& dimensions, const char *kind, double value)
 {
-    int ret = -1;
-    if ((-1 != s.index) && s.isA) {
-//		ret = this->queueCounterPerSwitch[s.index];
-        ret = this->queueCounterInBitPerSwitch[s.index];
-    }
-    return ret;
+    Enter_Method_Silent();
+    emit(statistic(metric, dimensions, kind), value);
 }
-void NetworkStatistics::increaseQueueLengthCountInBit(SwitchDefinition s, uint64_t messageLenInBit)
+
+void NetworkStatistics::duration(const char *metric, const std::string& dimensions, simtime_t value)
 {
-    if ((-1 != s.index) && s.isA) {
-        this->queueCounterPerSwitch[s.index]++;
-        this->queueCounterInBitPerSwitch[s.index] += messageLenInBit;
-    }
+    Enter_Method_Silent();
+    emit(statistic(metric, dimensions, "latency"), value);
 }
-void NetworkStatistics::decreaseQueueLengthCountInBit(SwitchDefinition s, uint64_t messageLenInBit)
+
+void NetworkStatistics::recordDropEvent(const char *metric, const std::string& dimensions)
 {
-    if ((-1 != s.index) && s.isA) {
-        this->queueCounterPerSwitch[s.index]--;
-        this->queueCounterInBitPerSwitch[s.index] -= messageLenInBit;
-    }
+    Enter_Method_Silent();
+    emit(statistic(metric, dimensions, "drops"), 1L);
 }
 
-void NetworkStatistics::record(RecordType_t type, VLID_t vlid, double value2Record, int swIndex)
+void NetworkStatistics::recordSource(int vl, simtime_t creationTime)
 {
-    RecordPerVL_t *recorPerVl = NULL;
-    RecordPerVLPerIndex_t *recordPerVLPerIndex = NULL;
-
-    switch (type) {
-        case ES_TOTAL_LATENCY_PER_VL: {
-            recorPerVl = &ESTotalLatencyRecorder;
-            break;
-        }
-        case ES_SCHEDULING_LATENCY_PER_VL: {
-            recorPerVl = &ESSchedulingLatencyRecorder;
-            break;
-        }
-        case ES_BAG_LATENCY_PER_VL: {
-            recorPerVl = &ESBaggingLatencyRecorder;
-            break;
-        }
-        case DROPPED_FRAMES_IN_QUEUE_PER_VL: {
-            recorPerVl = &droppedFramesRecorderInQueue;
-            break;
-        }
-        case DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL: {
-            recorPerVl = &droppedFramesRecorderInTrafficPolicy;
-            break;
-        }
-        case TRAFFIC_SOURCE_PER_VL: {
-            recorPerVl = &sourceRecorder;
-            break;
-        }
-        case E2E_LATENCY_PER_VL: {
-            recorPerVl = &e2eLatency;
-            break;
-        }
-        case CREDIT_PER_VL_PER_SW: {
-            recordPerVLPerIndex = &creditsAtSw;
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_VL_PER_SW: {
-            recordPerVLPerIndex = &swQueueingTimePV;
-            break;
-        }
-        case E2E_LATENCY_PER_VL_PER_RECEIVER_ES: {
-            recordPerVLPerIndex = &e2eLatencyAtRxES;
-            break;
-        }
-
-        default: {
-            std::cout << "NetworkStatistics::record::default - 3";
-            break;
-        }
-    }
-    if (swIndex == -1) {
-        if (recorPerVl->end() != recorPerVl->find(vlid)) // vlid is the key for the map
-                {
-            (*recorPerVl)[vlid]->record(value2Record);
-        }
-        else {
-            std::cout << "Not found - 3.1" << std::endl;
-        }
-    }
-    else {
-        KeyForRecordPerVLPerIndex_t key;
-        key.index = swIndex;
-        key.vlid = vlid;
-
-        // vlid is the key for the map
-        if (recordPerVLPerIndex->end() != recordPerVLPerIndex->find(key)) {
-            (*recordPerVLPerIndex)[key]->record(value2Record);
-        }
-        else {
-            std::cout << "Not found - 3.2" << std::endl;
-        }
-
-    }
-
+    // Register zero-event drop counts as soon as a VL becomes active.
+    Enter_Method_Silent();
+    statistic("queueDrops", vlDimension(vl), "drops");
+    statistic("policingDrops", vlDimension(vl), "drops");
+    sample("sourceCreationTime", vlDimension(vl), "timestamp", creationTime.dbl());
 }
 
-void NetworkStatistics::record(RecordType_t type, SwitchDefinition sw, double value2Record, int index)
+void NetworkStatistics::recordBagWait(int vl, simtime_t value)
 {
-    RecordPerSW_t *recordPerSW = NULL;
-    RecordPerSWPerIndex_t *recordPerSWPerIndex = NULL;
-    switch (type) {
-        case SWITCH_QUEUE_LENGTH_PER_SWITCH: {
-            recordPerSW = &swQueueLengthPSRecorder;
-            break;
-        }
-        case SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT: {
-            recordPerSWPerIndex = &swQueueingLenPerSwPerPort;
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_SW_PER_PORT: {
-            recordPerSWPerIndex = &swQueueingTimePerSwPerPort;
-            break;
-        }
-        case SWITCH_QUEUEING_TIME_PER_SWITCH: {
-            recordPerSW = &swQueueingTimePSRecorder;
-            break;
-        }
-        default: {
-            std::cout << "NetworkStatistics::record::default - 4";
-            break;
-        }
-    }
-
-    if (index == -1) {
-        // if there is a record for this key id
-        if (recordPerSW->end() != recordPerSW->find(sw.index)) {
-            (*recordPerSW)[sw.index]->record(value2Record);
-        }
-    }
-    else {
-        KeyForRecordPerSWPerIndex_t key;
-        key.index = index;
-        key.sw = sw;
-        // if there is a record for this key id
-        if (recordPerSWPerIndex->end() != recordPerSWPerIndex->find(key)) {
-            (*recordPerSWPerIndex)[key]->record(value2Record);
-        }
-    }
+    duration("bagWaitTime", vlDimension(vl), value);
 }
 
-void NetworkStatistics::takeRecordAndCreateIfNotExist(RecordType_t type, SwitchDefinition sw, VLID_t vlid,
-        double value2Record, int portIndex)
+void NetworkStatistics::recordEndSystemLatency(int vl, simtime_t total, simtime_t scheduling)
 {
-    if (type == SWITCH_QUEUEING_TIME_PER_SW_PER_VL_PER_PORT) {
-        KeyForRecordPerSWPerVLPerIndex_t key;
-        key.portIndex = portIndex;
-        key.swid = sw.index;
-        key.vlid = vlid;
-
-        if (this->swQueueingTimePerSWPerVLPerPort.end() == this->swQueueingTimePerSWPerVLPerPort.find(key)) // If record doesn't exist, then create.
-                {
-            std::string name = "SWQueueingTime#Port" + std::to_string(portIndex) + "#SW" + std::to_string(sw.index)
-                    + "_VL" + toHexString(vlid);
-            cOutVector *temp = new cOutVector;
-            temp->setName(name.c_str());
-            if (sw.isA) //take records only in switch A. (no need to record redundant frames)
-            {
-//				std::cout << "Creating new record: " << name;
-                this->swQueueingTimePerSWPerVLPerPort[key] = temp;
-                this->swQueueingTimePerSWPerVLPerPort[key]->record(value2Record);
-            }
-        }
-        else {
-//			std::cout << "Record exist: SWQueueingTime#Port" << std::to_string(portIndex) + "#SW" + std::to_string(sw.index) + "_VL" + std::to_string (vlid);
-            this->swQueueingTimePerSWPerVLPerPort[key]->record(value2Record);
-        }
-//		std::cout << " |val: " << value2Record << endl;
-    }
-    else {
-        std::cout << "NetworkStatistics::record::unknown type";
-    }
-
+    duration("endSystemLatency", vlDimension(vl), total);
+    duration("schedulingLatency", vlDimension(vl), scheduling);
 }
 
-bool NetworkStatistics::isInSwitchAPort(SwitchDefinition key, int idToCheck) //idToCheck = -1 by default
+void NetworkStatistics::recordReception(int vl, int receiver, simtime_t value)
 {
-    bool ret = false;
-    if ((-1 != key.index) && (key.isA) && (key.isInPort)) {
-        if (idToCheck == -1 || idToCheck == key.index) {
-            ret = true;
-        }
-    }
-    else {
-//		std::cout << "NetStat| Not found - 2" << std::endl;
-    }
-    return ret;
+    const auto dimensions = vlDimension(vl);
+    duration("endToEndLatency", dimensions, value);
+    duration("endToEndLatency", dimensions + ",receiver=" + std::to_string(receiver), value);
 }
 
-NetworkStatistics::SwitchDefinition NetworkStatistics::getSwitchDefinition(cModule *where)
+void NetworkStatistics::recordSwitchQueueing(const SwitchPort& port, int vl, simtime_t value)
 {
-    NetworkStatistics::SwitchDefinition sw;
-    sw.index = -1;
-    sw.isInPort = false;
-    sw.isA = false;
-
-    std::string::size_type pos = where->getFullPath().find("Switch");
-    if (pos == std::string::npos) {
-        sw.index = -1;
-        sw.isInPort = false;
-        sw.isA = false;
-    }
-    else {
-        std::string AorB = where->getFullPath().substr(pos + 6, 1);
-        sw.isA = (std::string::npos != AorB.find("A"));
-        sw.isInPort = (std::string::npos != where->getFullPath().find("switchPort"));
-        cModule *m = where;
-        while (nullptr != m) {
-            std::string n(m->getName());
-            if (std::string::npos != n.find("Switch")) {
-                sw.index = m->getIndex();
-                break;
-            }
-            else {
-                m = m->getParentModule();
-            }
-        }
-    }
-    return sw;
+    if (!port.recorded())
+        return;
+    const auto sw = switchDimension(port.switchIndex);
+    const auto perPort = portDimensions(port);
+    duration("switchQueueingTime", sw, value);
+    duration("switchQueueingTime", sw + "," + vlDimension(vl), value);
+    duration("switchQueueingTime", perPort, value);
+    duration("switchQueueingTime", perPort + "," + vlDimension(vl), value);
 }
 
+void NetworkStatistics::recordQueueBits(const SwitchPort& port, size_t bits)
+{
+    if (port.recorded())
+        sample("queueLengthBits", portDimensions(port), "occupancy", static_cast<double>(bits));
 }
+
+void NetworkStatistics::recordQueueDrop(const SwitchPort& port, int vl)
+{
+    if (port.recorded()) {
+        recordDropEvent("queueDrops", vlDimension(vl));
+        recordDropEvent("queueDrops", portDimensions(port) + "," + vlDimension(vl));
+    }
+}
+
+void NetworkStatistics::recordTokenCredit(int switchIndex, int vl, double bits)
+{
+    sample("tokenCredit", switchDimension(switchIndex) + "," + vlDimension(vl), "credit", bits);
+}
+
+void NetworkStatistics::recordPolicyDrop(int switchIndex, int vl, double deficitBits)
+{
+    recordDropEvent("policingDrops", vlDimension(vl));
+    const auto dimensions = switchDimension(switchIndex) + "," + vlDimension(vl);
+    recordDropEvent("policingDrops", dimensions);
+    sample("tokenDeficit", dimensions, "credit", deficitBits);
+}
+
+void NetworkStatistics::handleMessage(cMessage *)
+{
+    throw cRuntimeError("NetworkStatistics is a passive collector and accepts no messages");
+}
+
+} // namespace afdx

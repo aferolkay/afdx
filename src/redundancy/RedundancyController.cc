@@ -26,7 +26,7 @@ void RedundancyController::handleMessage(cMessage *msg)
 
     afdxMsg->setRegLogExitTime(simTime());
     simtime_t bagLatency = simTime() - afdxMsg->getRegLogEntryTime();
-    NetworkStatistics::getInstance()->record(ES_BAG_LATENCY_PER_VL, vlId, bagLatency.dbl());
+    NetworkStatistics::get(this)->recordBagWait(vlId, bagLatency);
 
     if (isNetworkA_Enabled) {
         afdxMsg->setInterfaceId(1);     // set to 1 for interface A

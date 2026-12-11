@@ -14,7 +14,6 @@
 #include "AFDXDefs.h"
 #include "inet/clock/contract/ClockEvent.h"
 #include "messages/AFDXMessage_m.h"
-#include "statistics/NetworkStatistics.h"
 
 #include "inet/clock/contract/IClock.h"
 #include "inet/clock/common/ClockEvent.h"

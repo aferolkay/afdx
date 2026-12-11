@@ -24,9 +24,7 @@ void Sink_ext::handleMessage(cMessage *msg)
 
     simtime_t e2elatency = simTime() - afdxMsg->getCreationTime();
 
-    afdx::NetworkStatistics::getInstance()->record(afdx::E2E_LATENCY_PER_VL, vlid, e2elatency.dbl());
-    afdx::NetworkStatistics::getInstance()->record(afdx::E2E_LATENCY_PER_VL_PER_RECEIVER_ES, vlid, e2elatency.dbl(),
-            this->ESIndex);
+    NetworkStatistics::get(this)->recordReception(vlid, ESIndex, e2elatency);
 
     Sink::handleMessage(msg);
 }

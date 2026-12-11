@@ -83,3 +83,19 @@ From the project root, after running the corresponding scenarios:
     python3 scripts/inspect_random_drift.py
 
 The scripts' default result paths correspond to the example runs.
+
+Statistics
+==========
+
+AFDX results are collected under AutoNetwork.statistics, with readable names,
+explicit VL/switch/port/receiver dimensions, raw vectors and scalar summaries.
+The statistics guide documents each measurement, the legacy-name mapping,
+recording controls and regression checks:
+
+    docs/statistics.md
+
+Export a filtered summary as CSV, for example:
+
+    python3 scripts/summarize_statistics.py \
+      'simulations/results/bag-drift-check/BagDriftCheck-#0.sca' \
+      --metric endToEndLatency --vl 0x1000

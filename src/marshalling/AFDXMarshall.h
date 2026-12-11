@@ -19,8 +19,6 @@ class AFDXMarshall : public cSimpleModule
 private:
     //Parameters
     double delay = 0;
-    uint32_t numbeOfSwitches = 0;
-    uint32_t numberOfEndSystems = 0;
     AFDXMessage* createAFDXMessage(cMessage *msg);
 protected:
     virtual void handleMessage(cMessage *msg);

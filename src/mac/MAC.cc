@@ -233,18 +233,12 @@ namespace afdx {
 
             /* simulation time */
             simtime_t estotalLat = simTime() - afdxMessage->getCreationTime();
-            NetworkStatistics::getInstance()->record(
-                ES_TOTAL_LATENCY_PER_VL, 
-                afdxMessage->getVirtualLinkId(),
-                estotalLat.dbl());
 
             // BAG latency is not included in scheduling latency, it is measured separately.
             // scheduling latency is the time difference between EndSystem output and RegulatorLogic output
             simtime_t schedLatency = simTime() - afdxMessage->getRegLogExitTime();
-            NetworkStatistics::getInstance()->record(
-                ES_SCHEDULING_LATENCY_PER_VL, 
-                afdxMessage->getVirtualLinkId(),
-                schedLatency.dbl());
+            NetworkStatistics::get(this)->recordEndSystemLatency(
+                afdxMessage->getVirtualLinkId(), estotalLat, schedLatency);
         }
 
         return;

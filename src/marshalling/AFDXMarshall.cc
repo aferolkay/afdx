@@ -9,20 +9,10 @@
 namespace afdx {
 
 Define_Module(AFDXMarshall);
-#define NUMBER_OF_PORTS 24
 
 void AFDXMarshall::initialize()
 {
     this->delay = par("delay");
-
-    cModule *systemModule = this->getSimulation()->getSystemModule();
-    if (systemModule->hasSubmoduleVector("SwitchA")) {
-        this->numbeOfSwitches = systemModule->getSubmoduleVectorSize("SwitchA");
-    }
-    else {
-        this->numbeOfSwitches = 0;
-    }
-    this->numberOfEndSystems = this->getParentModule()->getVectorSize();
 }
 
 void AFDXMarshall::handleMessage(cMessage *msg)
@@ -64,27 +54,8 @@ AFDXMessage* AFDXMarshall::createAFDXMessage(cMessage *msg)
 
     afdxMsg->setAFDXMarshallingTime(simTime());
 
-    afdx::NetworkStatistics::getInstance()->createRecorder(E2E_LATENCY_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(ES_SCHEDULING_LATENCY_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(ES_TOTAL_LATENCY_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(ES_BAG_LATENCY_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(DROPPED_FRAMES_IN_QUEUE_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL,
-            afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->createRecorder(TRAFFIC_SOURCE_PER_VL, afdxMsg->getVirtualLinkId());
-    afdx::NetworkStatistics::getInstance()->record(TRAFFIC_SOURCE_PER_VL, afdxMsg->getVirtualLinkId(),
-            afdxMsg->getCreationTime().dbl());
+    NetworkStatistics::get(this)->recordSource(afdxMsg->getVirtualLinkId(), afdxMsg->getCreationTime());
 
-    for (uint32_t i = 0; i < this->numbeOfSwitches; i++) {
-        afdx::NetworkStatistics::getInstance()->createRecorder(CREDIT_PER_VL_PER_SW, afdxMsg->getVirtualLinkId(), i);
-        afdx::NetworkStatistics::getInstance()->createRecorder(SWITCH_QUEUEING_TIME_PER_VL_PER_SW,
-                afdxMsg->getVirtualLinkId(), i);
-    }
-
-    for (uint32_t i = 0; i < this->numberOfEndSystems; i++) {
-        afdx::NetworkStatistics::getInstance()->createRecorder(E2E_LATENCY_PER_VL_PER_RECEIVER_ES,
-                afdxMsg->getVirtualLinkId(), i);
-    }
     return afdxMsg;
 
 }

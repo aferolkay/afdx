@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Compare AFDX source intervals from two OMNeT++ text vector files."""
 import argparse
-import shlex
-from decimal import Decimal
 from pathlib import Path
+from statistics_vectors import read_named_vectors
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BEFORE = ROOT / 'simulations/results/clock-drift-check/ClockDriftCheck-#0.vec'
@@ -12,32 +11,9 @@ VECTORS = [('1000', '+100 ppm'), ('1100', '-100 ppm'), ('1200', '0 ppm')]
 
 
 def read_vectors(path):
-    names = {f'TrafficSource_VL{vl}' for vl, _ in VECTORS}
-    ids = {}
-    samples = {name: [] for name in names}
-    try:
-        with path.open(encoding='utf-8') as stream:
-            for line in stream:
-                if line.startswith('vector '):
-                    parts = shlex.split(line)
-                    if len(parts) >= 5 and parts[3] in names:
-                        if parts[3] in ids.values():
-                            raise ValueError(f'duplicate vector {parts[3]} in {path}')
-                        if parts[4] != 'ETV':
-                            raise ValueError(f'expected ETV columns for {parts[3]}, got {parts[4]}')
-                        ids[parts[1]] = parts[3]
-                elif line and line[0].isdigit():
-                    parts = line.split()
-                    if parts[0] in ids:
-                        if len(parts) != 4:
-                            raise ValueError(f'invalid vector data row in {path}: {line.rstrip()}')
-                        samples[ids[parts[0]]].append(Decimal(parts[2]))
-    except OSError as exc:
-        raise ValueError(f'cannot read {path}: {exc}') from exc
-    missing = names - set(ids.values())
-    if missing:
-        raise ValueError(f'missing vectors in {path}: {", ".join(sorted(missing))}')
-    return samples
+    names = {f'sourceCreationTime[vl=0x{vl}]:vector' for vl, _ in VECTORS}
+    return {name: [time for time, _ in samples]
+            for name, samples in read_named_vectors(path, names).items()}
 
 
 def main():
@@ -56,7 +32,7 @@ def main():
     print('Intervals are differences between consecutive timestamps, in milliseconds.\n')
     print(f'Before: {args.before}\nAfter:  {args.after}')
     for index, (vl, drift) in enumerate(VECTORS):
-        name = f'TrafficSource_VL{vl}'
+        name = f'sourceCreationTime[vl=0x{vl}]:vector'
         b, a = before[name], after[name]
         print(f'\nESGroup[{index}]  {name}  configured drift: {drift}')
         print(f'  Recorded points: before {len(b)}, after {len(a)}')
