@@ -94,6 +94,13 @@ recording controls and regression checks:
 
     docs/statistics.md
 
+Print a human-readable report for all VLs and switches:
+
+    python3 scripts/report_statistics.py simulations/results/auto-network
+
+Use --vl 0x1000, --switch 0, --section vl/switch, --recursive, or --help to
+focus the report. Colors are automatic for terminals; redirected output is plain.
+
 Export a filtered summary as CSV, for example:
 
     python3 scripts/summarize_statistics.py \

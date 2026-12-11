@@ -43,6 +43,86 @@ values. Time values are in seconds and queue/credit values in bits. The existing
 clock/BAG inspection scripts accept both the new results and legacy vector names,
 so before/after files can be compared without rewriting old results.
 
+## Human-readable terminal report
+
+Give the report script a directory containing result files:
+
+```sh
+python3 scripts/report_statistics.py simulations/results/auto-network
+```
+
+It prints each run separately, followed by:
+
+- A profile for every VL: generated AFDX frames, source end systems when their
+  recorded parameters are available, queue/policing drop totals, BAG wait,
+  end-system and scheduling latency, observed Switch A locations, per-switch
+  queueing and drops, token credit/deficit summaries, and receiver-specific and
+  pooled end-to-end latency.
+- A profile for every switch: pooled output-queue wait and one row per observed
+  port showing minimum, time-average and maximum queue occupancy in bits,
+  queue observations, and minimum/average/maximum queueing time. Explicitly
+  recorded unused ports remain visible with zero occupancy.
+
+Latencies default to microseconds. Tables include sample counts and latency
+standard deviations. Credit tables show minimum, event-sample mean, maximum
+and last recorded value. They summarize observations rather than dumping every
+raw vector sample. Colors are enabled only on a terminal by default; redirected
+output is plain text. The `NO_COLOR` environment variable disables automatic
+color, and `--color always`/`--color never` explicitly controls it.
+
+Useful commands:
+
+```sh
+# One VL, latency values in milliseconds.
+python3 scripts/report_statistics.py simulations/results/auto-network \
+    --section vl --vl 0x1000 --time-unit ms
+
+# One switch, all its ports. Switch indexes are decimal; VL IDs are hexadecimal.
+python3 scripts/report_statistics.py simulations/results/auto-network \
+    --section switch --switch 0
+
+# Read nested result folders, select run IDs by substring, and save plain text.
+python3 scripts/report_statistics.py simulations/results --recursive \
+    --run BagDriftCheck --color never > /tmp/afdx-report.txt
+```
+
+`--vl` and `--switch` can be repeated. `--vl` filters VL profiles; switch-wide
+summaries still cover all VLs. `--switch` limits the displayed switch rows and
+switch profiles. Multiple runs are never averaged together. Files are joined
+by their embedded run ID, not just their filename. Copies of the same result
+in multiple input files cause an error instead of being double-counted.
+
+The script supports the refactored collector's **text** `.sca` and `.vec`
+formats. It does not read binary SQLite result files or pre-refactor statistic
+names. A `.vci` index is not required or read, since it adds no measurements.
+Scalar-only and vector-only directories work with these limitations:
+
+- Scalar summaries take precedence; vectors are streamed to fill missing values
+  without retaining all samples in memory.
+- `n/a` means unavailable, and is distinct from a recorded zero. Missing
+  switch-specific drops are treated as zero only when the recorded VL-wide
+  drop count is zero. Otherwise only explicitly recorded locations are counted.
+- Occupancy time averages come from `.sca`. The script does not guess when the
+  simulation ended from a vector's last sample. Without vectors, occupancy minima
+  and credit sample means/last values may be unavailable.
+- Vector fallbacks describe the samples actually present, which may be a filtered
+  subset. A warning is shown when scalar and vector counts disagree.
+- Observed Switch A locations establish where a VL was measured, including
+  rejection points; they do not reconstruct an ordered route or B-side traversal.
+  Output-queue observations count queue visits, including multicast copies,
+  and pooled receiver counts count deliveries rather than unique source frames.
+
+For future edits, `scripts/statistics_report.py` contains the loader and small
+summary data classes. `scripts/report_statistics.py` contains argument handling
+and separate functions for rendering VL, receiver, token and switch tables.
+Both use only the Python standard library (Python 3.10 or newer). Counts cover
+the recorded interval; configured warmup periods or recording filters can exclude
+frames. Run their focused tests with:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_statistics_report.py'
+```
+
 ## Measurements and coverage
 
 | Metric | Dimensions / scope | Meaning and summary |
