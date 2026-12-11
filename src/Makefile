@@ -43,7 +43,6 @@ OBJS = \
     $O/regulation/RegulatorLogic.o \
     $O/sink/Sink_ext.o \
     $O/source/Source_ext.o \
-    $O/statistics/NetworkStatistics.o \
     $O/switching/VLRouter.o \
     $O/topology/ConnDef.o \
     $O/traffic_policy/TrafficPolicy.o \

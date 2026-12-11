@@ -11,7 +11,6 @@
 #include "Sink.h"
 #include "AFDXDefs.h"
 #include "messages/AFDXMessage_m.h"
-#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 
@@ -20,7 +19,7 @@ using namespace queueing;
 class Sink_ext : public Sink
 {
 private:
-    uint32_t ESIndex = 0;
+    simsignal_t endToEndLatencySignal;
 protected:
     virtual void initialize() override;
     virtual void handleMessage(cMessage *msg) override;

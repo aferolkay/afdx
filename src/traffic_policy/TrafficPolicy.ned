@@ -15,6 +15,10 @@ package afdx.traffic_policy;
 //
 simple TrafficPolicy
 {
+    @signal[dropped](type="long");
+    @signal[tokenCredit](type="double");
+    @statistic[dropped](title="Frames dropped because token credit was insufficient";record=vector?,count;interpolationmode=none);
+    @statistic[tokenCredit](title="Available token bucket credit";record=vector,mean,min,max;unit=b;interpolationmode=none);
     @display("i=block/bucket");
     int bandwidth = default(100); // for max token bucket calculation
     double minJitter @unit(ms) = default(40us);   // maximum allowed jitter 

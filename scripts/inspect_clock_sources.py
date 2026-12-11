@@ -8,24 +8,30 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BEFORE = ROOT / 'simulations/results/clock-drift-check/ClockDriftCheck-#0.vec'
 DEFAULT_AFTER = ROOT / 'simulations/results/clock-source-check/ClockDriftCheck-#0.vec'
-VECTORS = [('1000', '+100 ppm'), ('1100', '-100 ppm'), ('1200', '0 ppm')]
+VECTORS = [
+    ('AutoNetwork.ESGroup[0].afdxMarshall[0]', '+100 ppm'),
+    ('AutoNetwork.ESGroup[1].afdxMarshall[0]', '-100 ppm'),
+    ('AutoNetwork.ESGroup[2].afdxMarshall[0]', '0 ppm'),
+]
+STATISTIC = 'trafficSourceTime:vector'
 
 
 def read_vectors(path):
-    names = {f'TrafficSource_VL{vl}' for vl, _ in VECTORS}
+    wanted = {(module_path, STATISTIC) for module_path, _ in VECTORS}
     ids = {}
-    samples = {name: [] for name in names}
+    samples = {key: [] for key in wanted}
     try:
         with path.open(encoding='utf-8') as stream:
             for line in stream:
                 if line.startswith('vector '):
                     parts = shlex.split(line)
-                    if len(parts) >= 5 and parts[3] in names:
-                        if parts[3] in ids.values():
-                            raise ValueError(f'duplicate vector {parts[3]} in {path}')
+                    key = tuple(parts[2:4])
+                    if len(parts) >= 5 and key in wanted:
+                        if key in ids.values():
+                            raise ValueError(f'duplicate vector {key} in {path}')
                         if parts[4] != 'ETV':
-                            raise ValueError(f'expected ETV columns for {parts[3]}, got {parts[4]}')
-                        ids[parts[1]] = parts[3]
+                            raise ValueError(f'expected ETV columns for {key}, got {parts[4]}')
+                        ids[parts[1]] = key
                 elif line and line[0].isdigit():
                     parts = line.split()
                     if parts[0] in ids:
@@ -34,7 +40,7 @@ def read_vectors(path):
                         samples[ids[parts[0]]].append(Decimal(parts[2]))
     except OSError as exc:
         raise ValueError(f'cannot read {path}: {exc}') from exc
-    missing = names - set(ids.values())
+    missing = wanted - set(ids.values())
     if missing:
         raise ValueError(f'missing vectors in {path}: {", ".join(sorted(missing))}')
     return samples
@@ -55,10 +61,9 @@ def main():
     print('Times are simulation timestamps at AFDXMarshall, in milliseconds.')
     print('Intervals are differences between consecutive timestamps, in milliseconds.\n')
     print(f'Before: {args.before}\nAfter:  {args.after}')
-    for index, (vl, drift) in enumerate(VECTORS):
-        name = f'TrafficSource_VL{vl}'
-        b, a = before[name], after[name]
-        print(f'\nESGroup[{index}]  {name}  configured drift: {drift}')
+    for index, (module_path, drift) in enumerate(VECTORS):
+        b, a = before[(module_path, STATISTIC)], after[(module_path, STATISTIC)]
+        print(f'\nESGroup[{index}]  {module_path}  configured drift: {drift}')
         print(f'  Recorded points: before {len(b)}, after {len(a)}')
         print(f'  {"interval":>8}  {"before (ms)":>16}  {"after (ms)":>16}')
         count = min(args.intervals, len(b)-1, len(a)-1)

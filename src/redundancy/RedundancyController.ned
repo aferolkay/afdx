@@ -11,6 +11,8 @@ package afdx.redundancy;
 //
 simple RedundancyController
 {
+    @signal[bagWaitTime](type="simtime_t");
+    @statistic[bagWaitTime](title="Time a frame waited for its BAG release";record=vector?,mean,max;unit=s;interpolationmode=none);
     @display("i=block/fork");
     bool copyToLinkA = default(true);
     bool copyToLinkB = default(true);

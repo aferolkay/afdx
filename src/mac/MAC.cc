@@ -12,7 +12,6 @@
 #include "inet/common/ModuleAccess.h"
 #include "omnetpp/csimulation.h"
 #include "omnetpp/simtime.h"
-#include "statistics/NetworkStatistics.h"
 #include "messages/AFDXMessage_m.h"
 
 namespace afdx {
@@ -49,6 +48,9 @@ namespace afdx {
 
     void MAC::initialize()
     {
+        endSystemTotalLatencySignal = registerSignal("endSystemTotalLatency");
+        endSystemSchedulingLatencySignal = registerSignal("endSystemSchedulingLatency");
+
         endServiceMsg = new cMessage("end-tx");
         reserved = false;
         selectionStrategy = queueing::SelectionStrategy::create(par("fetchingAlgorithm"), this, true);
@@ -227,24 +229,23 @@ namespace afdx {
             - In SwitchPort: it is named mac 
         */
         auto *afdxMessage = check_and_cast<afdx::AFDXMessage *>(msg);
-        if (0 == strcmp(getName(), "macA")) {
-            /* EndSystem only */
-            /* Get the timings from only connection A */
+        const bool isEndSystemMac = 0 == strcmp(getName(), "macA") || 0 == strcmp(getName(), "macB");
+        if (isEndSystemMac) {
+            const bool linkAEnabled = getParentModule()->getSubmodule("redundancyController")
+                    ->par("copyToLinkA").boolValue();
+            const bool isPrimaryTransmission = afdxMessage->getInterfaceId() == 1
+                    || (!linkAEnabled && afdxMessage->getInterfaceId() == 2);
+            if (!isPrimaryTransmission) {
+                return;
+            }
 
-            /* simulation time */
-            simtime_t estotalLat = simTime() - afdxMessage->getCreationTime();
-            NetworkStatistics::getInstance()->record(
-                ES_TOTAL_LATENCY_PER_VL, 
-                afdxMessage->getVirtualLinkId(),
-                estotalLat.dbl());
+            const simtime_t endSystemTotalLatency = simTime() - afdxMessage->getCreationTime();
+            emit(endSystemTotalLatencySignal, endSystemTotalLatency);
 
             // BAG latency is not included in scheduling latency, it is measured separately.
             // scheduling latency is the time difference between EndSystem output and RegulatorLogic output
-            simtime_t schedLatency = simTime() - afdxMessage->getRegLogExitTime();
-            NetworkStatistics::getInstance()->record(
-                ES_SCHEDULING_LATENCY_PER_VL, 
-                afdxMessage->getVirtualLinkId(),
-                schedLatency.dbl());
+            const simtime_t endSystemSchedulingLatency = simTime() - afdxMessage->getRegLogExitTime();
+            emit(endSystemSchedulingLatencySignal, endSystemSchedulingLatency);
         }
 
         return;

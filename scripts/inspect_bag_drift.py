@@ -7,23 +7,29 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RESULT = ROOT / 'simulations/results/bag-drift-check/BagDriftCheck-#0.vec'
-VECTORS = [('1000', '+100 ppm'), ('1100', '-100 ppm'), ('1200', '0 ppm')]
+VECTORS = [
+    ('AutoNetwork.ESGroup[0].redundancyController', '+100 ppm'),
+    ('AutoNetwork.ESGroup[1].redundancyController', '-100 ppm'),
+    ('AutoNetwork.ESGroup[2].redundancyController', '0 ppm'),
+]
+STATISTIC = 'bagWaitTime:vector'
 
 
 def read_vectors(path):
-    wanted = {f'ESBagLatency_VL{vl}' for vl, _ in VECTORS}
-    ids, samples = {}, {name: [] for name in wanted}
+    wanted = {(module_path, STATISTIC) for module_path, _ in VECTORS}
+    ids, samples = {}, {key: [] for key in wanted}
     try:
         with path.open(encoding='utf-8') as stream:
             for line in stream:
                 if line.startswith('vector '):
                     fields = shlex.split(line)
-                    if len(fields) >= 5 and fields[3] in wanted:
-                        if fields[3] in ids.values():
-                            raise ValueError(f'duplicate vector {fields[3]} in {path}')
+                    key = tuple(fields[2:4])
+                    if len(fields) >= 5 and key in wanted:
+                        if key in ids.values():
+                            raise ValueError(f'duplicate vector {key} in {path}')
                         if fields[4] != 'ETV':
-                            raise ValueError(f'expected ETV columns for {fields[3]}, got {fields[4]}')
-                        ids[fields[1]] = fields[3]
+                            raise ValueError(f'expected ETV columns for {key}, got {fields[4]}')
+                        ids[fields[1]] = key
                 elif line and line[0].isdigit():
                     fields = line.split()
                     if fields[0] in ids:
@@ -51,10 +57,9 @@ def main():
         parser.exit(1, f'Error: {exc}\n')
     print(f'Results: {args.file}')
     print('Times are in simulation milliseconds. Wait is time spent in the regulator.')
-    for index, (vl, drift) in enumerate(VECTORS):
-        name = f'ESBagLatency_VL{vl}'
-        samples = data[name]
-        print(f'\nESGroup[{index}]  {name}  test drift: {drift}; {len(samples)} releases')
+    for index, (module_path, drift) in enumerate(VECTORS):
+        samples = data[(module_path, STATISTIC)]
+        print(f'\nESGroup[{index}]  {module_path}  test drift: {drift}; {len(samples)} releases')
         print(f'  {"frame":>5}  {"release (ms)":>16}  {"since previous (ms)":>20}  {"wait (ms)":>14}')
         for i, (time, wait) in enumerate(samples[:args.rows]):
             interval = '-' if i == 0 else f'{(time - samples[i-1][0])*1000:.9f}'

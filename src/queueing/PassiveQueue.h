@@ -13,7 +13,6 @@
 #include "IPassiveQueue.h"
 #include "SelectionStrategies.h"
 #include "Job.h"
-#include "statistics/NetworkStatistics.h"
 
 using namespace queueing;
 
@@ -38,20 +37,15 @@ namespace afdx {
             void sendJob(Job *job, int gateIndex);
             
         private:    
+            simsignal_t droppedSignal;
+            simsignal_t queueLengthSignal;
+            simsignal_t queueLengthBitsSignal;
+            simsignal_t queueingTimeSignal;
             bool fifo;
             int capacity;
             cQueue queue;
             size_t storedBits;
             SelectionStrategy *selectionStrategy = nullptr;
-
-            /* statistics related */
-            // simsignal_t droppedSignal;
-            // simsignal_t queueLengthSignal;
-            // simsignal_t queueingTimeSignal;
-            NetworkStatistics *recorder = NetworkStatistics::getInstance();
-            NetworkStatistics::SwitchDefinition parentSwitchQuery;
-            bool belongsSwitchPortA = false;
-            int switchPortIndex = -1;
     };
 
 }; //namespace

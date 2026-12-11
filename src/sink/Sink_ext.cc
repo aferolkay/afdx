@@ -14,19 +14,16 @@ Define_Module(Sink_ext);
 void Sink_ext::initialize()
 {
     Sink::initialize();
-    this->ESIndex = this->getParentModule()->getIndex();
+    endToEndLatencySignal = registerSignal("endToEndLatency");
 }
 
 void Sink_ext::handleMessage(cMessage *msg)
 {
     afdx::AFDXMessage *afdxMsg = check_and_cast<afdx::AFDXMessage*>(msg);
-    int vlid = afdxMsg->getVirtualLinkId();
 
     simtime_t e2elatency = simTime() - afdxMsg->getCreationTime();
 
-    afdx::NetworkStatistics::getInstance()->record(afdx::E2E_LATENCY_PER_VL, vlid, e2elatency.dbl());
-    afdx::NetworkStatistics::getInstance()->record(afdx::E2E_LATENCY_PER_VL_PER_RECEIVER_ES, vlid, e2elatency.dbl(),
-            this->ESIndex);
+    emit(endToEndLatencySignal, e2elatency);
 
     Sink::handleMessage(msg);
 }

@@ -10,7 +10,6 @@
 #include "AFDXDefs.h"
 #include "messages/AFDXMessage_m.h"
 #include "messages/SubsystemMessage_m.h"
-#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 
@@ -19,8 +18,7 @@ class AFDXMarshall : public cSimpleModule
 private:
     //Parameters
     double delay = 0;
-    uint32_t numbeOfSwitches = 0;
-    uint32_t numberOfEndSystems = 0;
+    simsignal_t trafficSourceTimeSignal;
     AFDXMessage* createAFDXMessage(cMessage *msg);
 protected:
     virtual void handleMessage(cMessage *msg);

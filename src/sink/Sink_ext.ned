@@ -11,4 +11,6 @@ import org.omnetpp.queueing.Sink;
 simple Sink_ext extends Sink
 {
     @class(Sink_ext);
+    @signal[endToEndLatency](type="simtime_t");
+    @statistic[endToEndLatency](title="Time from source creation to frame reception";record=vector?,mean,max;unit=s;interpolationmode=none);
 }

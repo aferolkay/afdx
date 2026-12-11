@@ -10,6 +10,8 @@ package afdx.marshalling;
 simple AFDXMarshall
 {
     @class(AFDXMarshall);
+    @signal[trafficSourceTime](type="simtime_t");
+    @statistic[trafficSourceTime](title="Source message creation time";record=vector;unit=s;interpolationmode=none);
     volatile int networkId;       // (1) used as [n]
     volatile int equipmentId;     // (1) used as [e]
     volatile int interfaceId;     // (3bit) used as [i] 

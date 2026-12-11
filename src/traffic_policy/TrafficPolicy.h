@@ -24,6 +24,8 @@ namespace afdx {
             virtual void handleMessage(cMessage *msg);
     
         private:
+            simsignal_t droppedSignal;
+            simsignal_t tokenCreditSignal;
             struct TokenBucketState {
                 double credit;
                 inet::clocktime_t lastHit;

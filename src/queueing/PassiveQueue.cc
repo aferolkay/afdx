@@ -39,54 +39,36 @@ namespace afdx {
             job = (Job*) queue.back();
             queue.remove(job); // FIXME this may have bad performance as remove uses linear search
         }
+        emit(queueLengthSignal, static_cast<long>(queue.getLength()));
 
         const auto *afdxMsg = check_and_cast<AFDXMessage*>(job);
         storedBits -= afdxMsg->getBitLength();
+        emit(queueLengthBitsSignal, static_cast<long>(storedBits));
 
-        if (belongsSwitchPortA) {            
-            const simtime_t queueWaitDuration = simTime() - job->getTimestamp();
-            job->setTotalQueueingTime(job->getTotalQueueingTime() + queueWaitDuration);
-            
-            const int vlId = afdxMsg->getVirtualLinkId();
-            const int switchId = parentSwitchQuery.index;
-            
-            recorder->record(SWITCH_QUEUEING_TIME_PER_VL_PER_SW, vlId, queueWaitDuration.dbl(), switchId);
-            recorder->record(SWITCH_QUEUEING_TIME_PER_SWITCH, parentSwitchQuery, queueWaitDuration.dbl());
-            recorder->record(SWITCH_QUEUEING_TIME_PER_SW_PER_PORT, parentSwitchQuery, queueWaitDuration.dbl(), switchPortIndex);
-            recorder->takeRecordAndCreateIfNotExist(
-                SWITCH_QUEUEING_TIME_PER_SW_PER_VL_PER_PORT, 
-                parentSwitchQuery, 
-                vlId, 
-                queueWaitDuration.dbl(),
-                switchPortIndex);
-                // recorder->record(SWITCH_QUEUE_LENGTH_PER_SWITCH, parentSwitchQuery, storedBits);
-                recorder->record(SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT, parentSwitchQuery, storedBits, switchPortIndex);
-            }
+        const simtime_t queueWaitDuration = simTime() - job->getTimestamp();
+        job->setTotalQueueingTime(job->getTotalQueueingTime() + queueWaitDuration);
+        emit(queueingTimeSignal, queueWaitDuration);
 
         sendJob(job, gateIndex);
     }
 
     void PassiveQueue::initialize()
     {
+        droppedSignal = registerSignal("dropped");
+        queueLengthSignal = registerSignal("queueLength");
+        queueLengthBitsSignal = registerSignal("queueLengthBits");
+        queueingTimeSignal = registerSignal("queueingTime");
+
         fifo = par("fifo");
         capacity = par("capacity");
         queue.setName("queue");
         storedBits = 0;
+        emit(queueLengthSignal, 0L);
+        emit(queueLengthBitsSignal, 0L);
+
         selectionStrategy = SelectionStrategy::create(par("sendingAlgorithm"), this, false);
         if (!selectionStrategy) {
             throw cRuntimeError("invalid selection strategy");
-        }
-
-        parentSwitchQuery = recorder->getSwitchDefinition(this);
-        switchPortIndex = parentSwitchQuery.isInPort ? this->getParentModule()->getIndex() : -1; 
-        /* if the module is contained in a switch, and its type is switchA, and is contained in a SwitchPort */
-        belongsSwitchPortA = (parentSwitchQuery.index != -1) && (parentSwitchQuery.isA) && (parentSwitchQuery.isInPort);
-        
-        if (belongsSwitchPortA) {
-            // recorder->createRecorder(SWITCH_QUEUE_LENGTH_PER_SWITCH, parentSwitchQuery);
-            recorder->createRecorder(SWITCH_QUEUEING_TIME_PER_SWITCH, parentSwitchQuery);
-            recorder->createRecorder(SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT, parentSwitchQuery, switchPortIndex);
-            recorder->createRecorder(SWITCH_QUEUEING_TIME_PER_SW_PER_PORT, parentSwitchQuery, switchPortIndex);
         }
     }
 
@@ -102,28 +84,20 @@ namespace afdx {
                 bubble("Dropped!");
             }
 
-            if (belongsSwitchPortA) {
-                recorder->record(DROPPED_FRAMES_IN_QUEUE_PER_VL, afdxMessage->getVirtualLinkId(), this->getIndex());
-            }
-
+            emit(droppedSignal, 1L);
             delete msg;
             return;
         }
 
-        if (belongsSwitchPortA) {
-            job->setTimestamp();
-        }
+        job->setTimestamp();
     
         int gateId = selectionStrategy->select();
         if (gateId < 0) { 
             /* enqueue if no idle server found */
             queue.insert(job);
             storedBits += afdxMessage->getBitLength();
-            
-            if (belongsSwitchPortA) {
-                // recorder->record(SWITCH_QUEUE_LENGTH_PER_SWITCH, parentSwitchQuery, storedBits);
-                recorder->record(SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT, parentSwitchQuery, storedBits, switchPortIndex);
-            }
+            emit(queueLengthSignal, static_cast<long>(queue.getLength()));
+            emit(queueLengthBitsSignal, static_cast<long>(storedBits));
 
             return;
         }
@@ -132,17 +106,6 @@ namespace afdx {
             throw cRuntimeError("This should not happen. Queue is NOT empty and there is an IDLE server attached to us.");
         }
         
-        if (belongsSwitchPortA) {
-            const int vlId = afdxMessage->getVirtualLinkId();
-
-            recorder->record(SWITCH_QUEUEING_TIME_PER_VL_PER_SW, vlId, 0, parentSwitchQuery.index);
-            recorder->record(SWITCH_QUEUEING_TIME_PER_SWITCH, parentSwitchQuery, 0);
-            recorder->record(SWITCH_QUEUEING_TIME_PER_SW_PER_PORT, parentSwitchQuery, 0, switchPortIndex);
-            recorder->takeRecordAndCreateIfNotExist(SWITCH_QUEUEING_TIME_PER_SW_PER_VL_PER_PORT, parentSwitchQuery, vlId, 0, switchPortIndex);
-            // recorder->record(SWITCH_QUEUE_LENGTH_PER_SWITCH, parentSwitchQuery, storedBits);
-            recorder->record(SWITCH_QUEUE_LENGTH_PER_SW_PER_PORT, parentSwitchQuery, storedBits, switchPortIndex);
-        }
-
         /* send through without queueing */  
         sendJob(job, gateId);
        

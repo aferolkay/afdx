@@ -38,6 +38,8 @@ namespace afdx {
             void handleTransmitFrame(cMessage *msg);
 
         private:
+            simsignal_t endSystemTotalLatencySignal;
+            simsignal_t endSystemSchedulingLatencySignal;
             queueing::SelectionStrategy *selectionStrategy;
             bool reserved;
             cMessage *endServiceMsg;

@@ -8,7 +8,6 @@
 #define __REDUNDANCYCONTROLLER_H__
 
 #include "AFDXDefs.h"
-#include "statistics/NetworkStatistics.h"
 #include <map>
 
 namespace afdx {
@@ -23,6 +22,7 @@ class RedundancyController : public cSimpleModule
 private:
     bool isNetworkA_Enabled;
     bool isNetworkB_Enabled;
+    simsignal_t bagWaitTimeSignal;
     typedef std::map<int, int> VlIdToSeqNumMap_t;
     VlIdToSeqNumMap_t seqNum;
 

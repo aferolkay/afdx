@@ -16,6 +16,7 @@ void RedundancyController::initialize()
 {
     isNetworkA_Enabled = par("copyToLinkA");
     isNetworkB_Enabled = par("copyToLinkB");
+    bagWaitTimeSignal = registerSignal("bagWaitTime");
 }
 
 void RedundancyController::handleMessage(cMessage *msg)
@@ -25,8 +26,8 @@ void RedundancyController::handleMessage(cMessage *msg)
     afdxMsg->setSeqNum(seqNum[vlId]);
 
     afdxMsg->setRegLogExitTime(simTime());
-    simtime_t bagLatency = simTime() - afdxMsg->getRegLogEntryTime();
-    NetworkStatistics::getInstance()->record(ES_BAG_LATENCY_PER_VL, vlId, bagLatency.dbl());
+    const simtime_t bagWaitTime = simTime() - afdxMsg->getRegLogEntryTime();
+    emit(bagWaitTimeSignal, bagWaitTime);
 
     if (isNetworkA_Enabled) {
         afdxMsg->setInterfaceId(1);     // set to 1 for interface A

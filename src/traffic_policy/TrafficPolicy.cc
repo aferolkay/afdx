@@ -15,7 +15,6 @@
 #include "inet/clock/contract/IClock.h"
 #include "inet/common/ModuleAccess.h"
 #include "messages/AFDXMessage_m.h"
-#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 
@@ -23,6 +22,9 @@ namespace afdx {
 
     void TrafficPolicy::initialize()
     {
+        droppedSignal = registerSignal("dropped");
+        tokenCreditSignal = registerSignal("tokenCredit");
+
         bandwidthMbps = par("bandwidth").intValue(); /* Note: seems like it is unused. */
         minJitter = par("minJitter").doubleValue(); /* Note: seems like it is unused. */
         clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
@@ -38,12 +40,6 @@ namespace afdx {
         const size_t frameSize_bit     = afdxMessage->getBitLength() + phyOverhead_bit;
         const auto moduleTime       = clock->getClockTime();
         
-        bool record = false;
-        NetworkStatistics::SwitchDefinition sw = NetworkStatistics::getInstance()->getSwitchDefinition(this);
-        if (NetworkStatistics::getInstance()->isInSwitchAPort(sw)) {
-            record = true;
-        }
-        
         if (tokenBuckets.find(vlId) == tokenBuckets.end()) {
             tokenBuckets[vlId] = {.credit = static_cast<double>(sigma_bit), .lastHit = moduleTime};
         }
@@ -58,53 +54,21 @@ namespace afdx {
         tokenBucket.lastHit = moduleTime;
         tokenBucket.credit = accumulatedTokenVolume;
 
-        if (record) {
-            NetworkStatistics::getInstance()->record(
-                CREDIT_PER_VL_PER_SW, 
-                vlId,
-                tokenBucket.credit, 
-                sw.index);
-        }
+        emit(tokenCreditSignal, tokenBucket.credit);
 
         bool isTokenSufficient = tokenBucket.credit >= frameSize_bit;
         if (!isTokenSufficient) {
-            double diff = tokenBucket.credit - static_cast<double>(frameSize_bit);
-            if (record) {
-                
-                NetworkStatistics::getInstance()->record(
-                    CREDIT_PER_VL_PER_SW, 
-                    vlId, 
-                    diff,
-                    sw.index);
-                
-                NetworkStatistics::getInstance()->record(
-                    CREDIT_PER_VL_PER_SW, 
-                    vlId,
-                    tokenBucket.credit, 
-                    sw.index);
-
-                NetworkStatistics::getInstance()->record(
-                    DROPPED_FRAMES_TRAFFIC_POLICY_PER_VL,
-                    vlId, 
-                    sw.index);
-
-                std::cout << "TOKEN_INSUFFICIENT (VL:" << vlId << ") SW:" << sw.index << endl;
-            }
-
+            EV_INFO << "Traffic policy dropped frame (VL=" << vlId
+                    << ", available credit=" << tokenBucket.credit
+                    << " bit, required=" << frameSize_bit << " bit)" << endl;
+            emit(droppedSignal, 1L);
             delete msg;
 
             return;
         }
     
         tokenBucket.credit -= static_cast<double>(frameSize_bit);
-            
-        if (record) {
-            NetworkStatistics::getInstance()->record(
-                CREDIT_PER_VL_PER_SW, 
-                vlId,
-                tokenBucket.credit,
-                sw.index);
-        }
+        emit(tokenCreditSignal, tokenBucket.credit);
         
         send(msg, "out");
         

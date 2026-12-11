@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT = ROOT / 'simulations/results/random-drift-check/RandomDriftCheck-#0.vec'
 DRIFT = ('AutoNetwork.ESGroup[0].clock.oscillator', 'driftRateChanged:vector')
-BAG = ('AutoNetwork.ESGroup[0].redundancyController', 'ESBagLatency_VL1000')
+BAG = ('AutoNetwork.ESGroup[0].redundancyController', 'bagWaitTime:vector')
 
 
 def read_vectors(path):
