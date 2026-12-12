@@ -4,7 +4,7 @@
 Requires reportlab. Run from any directory:
     python3 scripts/generate_network_docs.py
 
-The diagrams have deliberate layouts for the two documented networks. Traffic,
+The diagrams have deliberate layouts for the documented networks. Traffic,
 ports, routes and labels are read from NED/INI/routing files, not diagram data.
 No simulation configuration or generated model is changed.
 """
@@ -65,13 +65,18 @@ class Model:
             if '=' in content:
                 key, value = content.split('=', 1)
                 self.rules.append((key.strip(), value.strip().strip('"')))
-        self.es_count = int(re.search(r'ES\[(\d+)\]:', self.ned)[1])
-        self.switch_count = int(re.search(r'SwitchA\[(\d+)\]:', self.ned)[1])
+        self.es_group = 'ESGroup' if self.name == 'AutoNetwork' else 'ES'
+        if self.name == 'AutoNetwork':
+            self.es_count = int(self.setting('numberOfEndSystems'))
+            self.switch_count = int(self.setting('numberOfSwitches'))
+        else:
+            self.es_count = int(re.search(r'ES\[(\d+)\]:', self.ned)[1])
+            self.switch_count = int(re.search(r'SwitchA\[(\d+)\]:', self.ned)[1])
         self.labels = {i: f'E{i}' for i in range(self.es_count)}
         self.labels.update({int(i): label for i, label in re.findall(r'//\s*\[(\d+)\]\s+(E\d+)\b', self.ned)})
         self.edges = {'A': [], 'B': []}
         endpoint = r'ES\[(\d+)\]\.ethPort([AB])|Switch([AB])\[(\d+)\]\.ethPort\[(\d+)\]'
-        for line in self.ned.splitlines():
+        for line in self.ned.splitlines() if self.name != 'AutoNetwork' else []:
             line = line.split('//', 1)[0]
             if '<-->' not in line:
                 continue
@@ -83,6 +88,17 @@ class Model:
             if len(points) != 2 or planes[0] != planes[1]:
                 raise ValueError(f'unsupported connection: {line}')
             self.edges[planes[0]].append(tuple(points))
+        if self.name == 'AutoNetwork':
+            # AutoNetwork connects through the INI's connDef array, using the
+            # connection index as the switch port index on both planes.
+            for i in range(self.es_count + self.switch_count - 1):
+                prefix = f'connDef[{i}]'
+                entry = int(self.setting(prefix + '.entryIndex'))
+                exit = int(self.setting(prefix + '.exitIndex'))
+                first = ('E', entry, None) if self.setting(prefix + '.isEntryAnEndsystem') == 'true' else ('S', entry, i)
+                second = ('E', exit, None) if self.setting(prefix + '.isExitAnEndsystem') == 'true' else ('S', exit, i)
+                for plane in self.edges:
+                    self.edges[plane].append((first, second))
         if {frozenset(edge) for edge in self.edges['A']} != {frozenset(edge) for edge in self.edges['B']}:
             raise ValueError('the two redundancy planes are not identical')
         self.neighbors = {}
@@ -97,7 +113,8 @@ class Model:
         self.table_files = set()
         for switch in range(self.switch_count):
             name = self.setting(f'SwitchA[{switch}].switchFabric.router.configTableName')
-            path = (folder.parents[1] / name).resolve()
+            base = folder if self.name == 'AutoNetwork' else folder.parents[1]
+            path = (base / name).resolve()
             self.table_files.add(path)
             entries = {}
             for line in path.read_text().splitlines():
@@ -106,16 +123,16 @@ class Model:
                     entries[int(match[1], 16)] = [int(p) for p in match[2].split(',')]
             self.tables[switch] = entries
             b_name = self.setting(f'SwitchB[{switch}].switchFabric.router.configTableName')
-            if (folder.parents[1] / b_name).read_text() != path.read_text():
+            if (base / b_name).read_text() != path.read_text():
                 raise ValueError('A and B routing tables differ')
         self.vls = []
         for key, identifier in self.rules:
-            match = re.search(r'\.ES\[(\d+)\]\.afdxMarshall\[(\d+)\]\.virtualLinkId$', key)
+            match = re.search(rf'\.{self.es_group}\[(\d+)\]\.afdxMarshall\[(\d+)\]\.virtualLinkId$', key)
             if not match:
                 continue
             source, stream = map(int, match.groups())
-            prefix = f'ES[{source}].messageSource[{stream}]'
-            marshaller = f'ES[{source}].afdxMarshall[{stream}]'
+            prefix = f'{self.es_group}[{source}].messageSource[{stream}]'
+            marshaller = f'{self.es_group}[{source}].afdxMarshall[{stream}]'
             arrival = self.setting(prefix + '.interArrivalTime')
             self.vls.append(VL(
                 int(identifier, 0), source, stream,
@@ -125,8 +142,7 @@ class Model:
                 self.routes(source, int(identifier, 0)),
             ))
         self.vls.sort(key=lambda vl: vl.identifier)
-        if len({vl.identifier for vl in self.vls}) != len(self.vls):
-            raise ValueError('this reference expects one configured source stream per VL ID')
+        self.unique_vls = list({vl.identifier: vl for vl in self.vls}.values())
         self.unused = sorted(set().union(*(table.keys() for table in self.tables.values())) -
                              {vl.identifier for vl in self.vls})
 
@@ -169,7 +185,7 @@ class Model:
 
 
 def in_ms(text):
-    match = re.fullmatch(r'([\d.eE+-]+)\s*(ns|us|ms|s)', text)
+    match = re.fullmatch(r'([\d.eE+-]+)\s*(ns|us|ms|s)', text.strip())
     if not match:
         raise ValueError(f'unsupported time expression: {text}')
     return float(match[1]) * {'ns': 1e-6, 'us': 1e-3, 'ms': 1, 's': 1000}[match[2]]
@@ -213,6 +229,8 @@ def label(drawing, x, y, message, color=MUTED):
 
 
 def topology(model):
+    if model.name == 'AutoNetwork':
+        return auto_topology(model)
     if model.name == 'basicTwoEndSystem':
         drawing = Drawing(1200, 430)
         text(drawing, 600, 400, 'Dual-redundant physical topology', 20, INK, 'DocSans-Bold')
@@ -275,6 +293,36 @@ def topology(model):
     return drawing
 
 
+def auto_topology(model):
+    drawing = Drawing(1200, 710)
+    text(drawing, 600, 680, 'AutoNetwork - plane A shown', 20, INK, 'DocSans-Bold')
+    text(drawing, 600, 653, 'Plane B mirrors all connections and port indexes. Each end system attaches to both planes.', 13, MUTED)
+    positions = {('S', 0): (600, 430), ('S', 1): (600, 300)}
+    for switch, y in [(0, 580), (1, 135)]:
+        systems = sorted(es for es, attached in model.attached.items() if attached == switch)
+        spacing = min(100, 1080 / max(1, len(systems)-1))
+        for order, es in enumerate(systems):
+            positions[('E', es)] = (600 + (order-(len(systems)-1)/2)*spacing, y)
+    for first, second in model.edges['A']:
+        x1, y1 = positions[first[:2]]
+        x2, y2 = positions[second[:2]]
+        core = first[0] == second[0] == 'S'
+        drawing.add(Line(x1, y1, x2, y2, strokeColor=TEAL if core else BORDER,
+                         strokeWidth=3 if core else 1.5))
+        if core:
+            label(drawing, x1+27, (y1+y2)/2, f'p{first[2]} / p{second[2]}', TEAL)
+        else:
+            es, sw = (first, second) if first[0] == 'E' else (second, first)
+            ex, ey = positions[es[:2]]
+            sx, sy = positions[sw[:2]]
+            label(drawing, ex+(sx-ex)*.22, ey+(sy-ey)*.22, f'p{sw[2]}')
+    for (kind, index), (x, y) in positions.items():
+        node(drawing, x, y, model.label((kind, index)),
+             f'SwitchA[{index}]' if kind == 'S' else f'ESGroup[{index}]', kind == 'S')
+    text(drawing, 600, 65, '23 end systems | 2 switches per plane | 24 bidirectional links per plane | 100 Mbit/s', 13, MUTED)
+    return drawing
+
+
 class Diagram(Flowable):
     def __init__(self, drawing, width, max_height):
         super().__init__()
@@ -316,9 +364,9 @@ def make_table(headers, rows, widths, font_size=8):
 
 
 def vl_rows(model):
-    return [[hex(v.identifier), model.labels[v.source],
+    return [[hex(v.identifier), model.labels[v.source] + (f' / stream {v.stream}' if model.name == 'AutoNetwork' else ''),
              ', '.join(model.label(route[-1]) for route in v.routes), v.payload,
-             compact(in_ms(v.bag)), compact(in_ms(v.offset)), arrival_text(v.arrival),
+             compact(in_ms(v.bag)), arrival_text(v.offset).removeprefix('Periodic '), arrival_text(v.arrival),
              compact(rate_kbps(v.rho)), v.sigma] for v in model.vls]
 
 
@@ -344,22 +392,24 @@ def write_outputs(model, docs):
         writer = csv.writer(stream)
         writer.writerow(['VL ID', 'Source', 'Destinations', 'Payload bytes', 'BAG ms',
                          'Release offset ms', 'Offered interval ms', 'rho kbit/s', 'sigma bit',
-                         'Source ES index', 'Destination ES indexes', 'Routes (one plane)'])
+                         'Source ES index', 'Destination ES indexes', 'Routes (one plane)', 'Source stream index'])
         for row, vl in zip(vl_rows(model), model.vls):
             writer.writerow(row + [vl.source, '; '.join(str(route[-1][1]) for route in vl.routes),
-                                   ' | '.join(' > '.join(model.label(node) for node in route) for route in vl.routes)])
+                                   ' | '.join(' > '.join(model.label(node) for node in route) for route in vl.routes), vl.stream])
     page_size = landscape(A3 if model.es_count > 2 else A4)
     page_width = page_size[0] - 72
     story = [paragraph('NETWORK / TOPOLOGY', 9, TEAL), Spacer(1, 7),
-             heading('Basic two-end-system network' if model.name=='basicTwoEndSystem' else 'Realistic network'),
+             heading({'basicTwoEndSystem': 'Basic two-end-system network', 'realisticNetwork': 'Realistic network',
+                      'AutoNetwork': 'AutoNetwork - legacy configuration copy'}[model.name]),
              Spacer(1, 7), paragraph(
                  f'{model.es_count} end systems &nbsp; / &nbsp; {model.switch_count} switch{"es" if model.switch_count != 1 else ""} per plane '
                  f'({model.switch_count*2} physical switches) &nbsp; / &nbsp; '
-                 f'{len(model.vls)} configured virtual link{"s" if len(model.vls) != 1 else ""} &nbsp; / &nbsp; 100 Mbit/s links', 10), Spacer(1, 8)]
+                 f'{len(model.unique_vls)} configured virtual link{"s" if len(model.unique_vls) != 1 else ""} &nbsp; / &nbsp; '
+                 f'{len(model.vls)} source streams &nbsp; / &nbsp; 100 Mbit/s links', 10), Spacer(1, 8)]
     story.append(Diagram(drawing, page_width, 530 if model.es_count > 2 else 195))
     story += [Spacer(1, 8), paragraph(
         'Port labels pN are zero-based switch ethPort[N] indexes. E labels identify the topology nodes; '
-        'ES[N] is the actual NED module index. S1 corresponds to SwitchA[0] and its redundant peer SwitchB[0].', 8.3)]
+        f'{model.es_group}[N] is the actual NED module index. S1 corresponds to SwitchA[0] and its redundant peer SwitchB[0].', 8.3)]
     if model.es_count > 2:
         story += [Spacer(1, 7), paragraph(
             'Multicast branches are listed explicitly in the route catalogue. The diagram shows physical '
@@ -371,9 +421,17 @@ def write_outputs(model, docs):
     widths = ([60, 54, 92, 150, 65, 65, 180, 130, 120] if model.es_count > 2
               else [46, 52, 75, 58, 45, 48, 120, 76, 76])
     widths[-1] += page_width - sum(widths)
-    story.append(make_table(['VL ID', 'Source', 'Receivers', 'Payload\n(bytes)', 'BAG\n(ms)',
-                             'Offset\n(ms)', 'Offered interval\n(ms)', 'rho\n(kbit/s)', 'sigma\n(bit)'],
-                            vl_rows(model), widths, 9.2 if model.es_count > 2 else 7.9))
+    if model.name == 'AutoNetwork':
+        widths = [65, 125, 135, 85, 65, 100, 150, 130, page_width-855]
+    rows = vl_rows(model)
+    batch_size = 21 if model.name == 'AutoNetwork' else len(rows)
+    for start in range(0, len(rows), batch_size):
+        if start:
+            story += [PageBreak(), heading('Configured message set - continued', 17), Spacer(1, 9)]
+        story.append(make_table(['VL ID', 'Source / stream' if model.name == 'AutoNetwork' else 'Source',
+                                 'Receivers', 'Payload\n(bytes)', 'BAG\n(ms)', 'Offset\n(ms)',
+                                 'Offered interval\n(ms)', 'rho\n(kbit/s)', 'sigma\n(bit)'],
+                                rows[start:start+batch_size], widths, 9.2 if model.es_count > 2 else 7.9))
     story += [Spacer(1, 9), paragraph(
         'Payload is messageSource.packetLength, excluding configured frame headers. '
         'BAG is the minimum regulator release interval, not an end-to-end delay bound. '
@@ -388,27 +446,37 @@ def write_outputs(model, docs):
         story += [Spacer(1, 6), paragraph(
             '<b>Inactive routing entry:</b> 0x2000 points toward E0, but no source stream generates it. '
             'It is therefore excluded from the configured-message table.', 8.1)]
+    elif model.name == 'AutoNetwork':
+        story += [Spacer(1, 7), paragraph(
+            '41 source streams use 38 distinct VL IDs. E9 streams 0-3 all use 0x1900; they are shown separately '
+            'to preserve their individual payloads and regulator settings. U(0, 5) offsets are random initial '
+            'release times, not periodic jitter. Every source stops at local time 10 s. '
+            'rho and sigma are the configured policing parameters; sigma is in bits. '
+            'E19 has no message sources. Receivers and routes follow SW0.txt and SW1.txt.', 8.1)]
     else:
         story += [Spacer(1, 7), paragraph(
             'intuniform(a, b) draws an integer byte length from a through b inclusive. '
             'All offsets are explicitly configured as 0 ms. Frame header: 55 bytes. '
             'rho and sigma are copied from INI values; no end-to-end latency measurements or delay bounds '
             'are inferred from them.', 8.1)]
-        for start in range(0, len(model.vls), 15):
+    if model.es_count > 2:
+        route_batch = 12 if model.name == 'AutoNetwork' else 15
+        for start in range(0, len(model.unique_vls), route_batch):
             story += [PageBreak(), paragraph('FORWARDING / ROUTE CATALOGUE', 9, TEAL), Spacer(1, 7),
-                      heading(f'VL routes {start+1}-{min(start+15, len(model.vls))}', 19), Spacer(1, 8),
+                      heading(f'VL routes {start+1}-{min(start+route_batch, len(model.unique_vls))}', 19), Spacer(1, 8),
                       paragraph('Derived by following output-port mappings from each VL source. '
                                 'Each line is one receiver branch; the same logical path exists on plane B.', 9),
                       Spacer(1, 10)]
             rows = []
-            for vl in model.vls[start:start+15]:
+            for vl in model.unique_vls[start:start+route_batch]:
                 routes = '\n'.join(' > '.join(model.label(node) for node in route) for route in vl.routes)
                 rows.append([hex(vl.identifier), routes])
             table = make_table(['VL ID', 'Source > switches > receiver (one branch per line)'], rows,
                                [68, page_width-68], 10)
             story += [table, Spacer(1, 10), paragraph(
-                'Authoritative inputs: realisticNetwork.ned, realisticNetwork.ini and S1.txt-S5.txt. '
-                'E labels retain the generator\'s labels; use the ES[N] subtitles on the topology '
+                f'Authoritative inputs: {model.name}.ned, {model.name}.ini and '
+                + ', '.join(sorted(path.name for path in model.table_files)) + '. '
+                f'Use the {model.es_group}[N] subtitles on the topology '
                 'to locate the corresponding NED end system.', 8.1)]
     pdf = docs/'network-description.pdf'
     SimpleDocTemplate(str(pdf), pagesize=page_size, leftMargin=36, rightMargin=36,
@@ -431,16 +499,17 @@ def write_outputs(model, docs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--network', choices=['basicTwoEndSystem', 'realisticNetwork'], action='append')
+    names = ['basicTwoEndSystem', 'realisticNetwork', 'AutoNetwork']
+    parser.add_argument('--network', choices=names, action='append')
     args = parser.parse_args()
     fonts = Path('/usr/share/fonts/truetype/dejavu')
     pdfmetrics.registerFont(TTFont('DocSans', str(fonts/'DejaVuSans.ttf')))
     pdfmetrics.registerFont(TTFont('DocSans-Bold', str(fonts/'DejaVuSans-Bold.ttf')))
     pdfmetrics.registerFontFamily('DocSans', normal='DocSans', bold='DocSans-Bold')
-    for name in args.network or ['basicTwoEndSystem', 'realisticNetwork']:
+    for name in args.network or names:
         model = Model(NETWORKS/name)
         pdf = write_outputs(model, model.folder/'docs')
-        print(f'{name}: {len(model.vls)} VLs, {model.es_count} end systems, '
+        print(f'{name}: {len(model.unique_vls)} VLs, {len(model.vls)} source streams, {model.es_count} end systems, '
               f'{model.switch_count} switches per plane -> {pdf}')
 
 
