@@ -1,3 +1,9 @@
 [submodule "third_party/inet"]
 	path = third_party/inet
 	url = https://github.com/inet-framework/inet.git
+[submodule "simulations/networks"]
+	path = simulations/networks
+	url = https://github.com/aferolkay/omnet-afdx-simulations.git
+[submodule "simulations/creator_tool"]
+	path = simulations/creator_tool
+	url = https://github.com/aferolkay/afdx_creator
