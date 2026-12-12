@@ -1,4 +1,4 @@
 // designate the NED package of this folder
-//package afdx;
 
+package afdx.simulations;
 @license(LGPL);
