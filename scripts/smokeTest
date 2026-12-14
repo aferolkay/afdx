@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Run a 10 ms smoke test for one network or all networks."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+def main():
+    root = Path(__file__).resolve().parent.parent
+    networks = {
+        folder.name: folder / f"{folder.name}.ini"
+        for folder in sorted((root / "simulations/networks").iterdir())
+        if folder.is_dir() and (folder / f"{folder.name}.ini").is_file()
+    }
+    parser = argparse.ArgumentParser(description=__doc__)
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--network", choices=list(networks))
+    choice.add_argument("--all", action="store_true", help="test every network")
+    args = parser.parse_args()
+
+    if not args.network and not args.all:
+        if not sys.stdin.isatty():
+            parser.error("pass --network NAME or --all when not using a terminal")
+        names = list(networks)
+        for i, name in enumerate(names, 1):
+            print(f"{i}. {name}")
+        try:
+            selection = int(input("Select a network (0 = all): "))
+            if not 0 <= selection <= len(names):
+                raise ValueError
+            args.all = selection == 0
+            args.network = names[selection - 1] if selection else None
+        except (ValueError, EOFError):
+            parser.error("invalid selection")
+
+    failed = 0
+    for name in networks if args.all else [args.network]:
+        with tempfile.TemporaryDirectory(prefix="afdx-smoke-", dir="/tmp") as tmp:
+            command = [
+                str(root / "src/afdx_dbg"), "-f", str(networks[name]),
+                "-u", "Cmdenv",
+                "-n", "src/:third_party/queueinglib:third_party/inet/src:simulations/networks",
+                "--sim-time-limit=10ms",
+                "--record-scalar-results=false",
+                "--record-vector-results=false",
+                "--record-eventlog=false",
+                f"--result-dir={tmp}",
+                f"--snapshot-file={tmp}/snapshot.sna",
+            ]
+            try:
+                result = subprocess.run(
+                    command, cwd=root, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, text=True
+                )
+                ok = result.returncode == 0
+                print(f"{'PASS' if ok else 'FAIL'} {name}", flush=True)
+                if not ok:
+                    print(result.stdout)
+            except OSError as error:
+                ok = False
+                print(f"FAIL {name}: {error}")
+            failed += not ok
+
+    return int(failed > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
