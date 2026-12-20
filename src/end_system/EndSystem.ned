@@ -92,7 +92,7 @@ module EndSystem
         macB.out --> integrityCheckerB.in;
 
         for i=0..messageCount-1 {
-            messageSource[i].out --> Cable {  datarate = parent.messageSource[i].baudrate; length = parent.messageSource[i].cableLength; } --> afdxMarshall[i].in;
+            messageSource[i].out --> Cable {  datarate = parent.messageSource[i].baudrate; length = 0m; } --> afdxMarshall[i].in;
             afdxMarshall[i].out --> latencyTechTx.in++;
         }
         latencyTechTx.out --> regulatorLogic.in++;
