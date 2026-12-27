@@ -163,7 +163,7 @@ namespace afdx {
         cGate *ethOutGate = gate("eth$o");
         if (!ethOutGate->isPathOK()) {
             EV << "dropping frame. " << getParentModule()->getFullName() << " is not connected. " << endl;
-            scheduleAt(simTime(), this->endServiceMsg); // reschedule the message for now, try to get an other frame
+            scheduleAt(simTime(), this->endServiceMsg); // drop the message, try to get an other frame
             delete msg;
             return;
         }
@@ -175,7 +175,7 @@ namespace afdx {
 
         if (drChan->isDisabled()) {
             delete msg;
-            scheduleAt(simTime(), endServiceMsg); // reschedule the message for now, try to get an other frame
+            scheduleAt(simTime(), endServiceMsg); // drop the message, try to get an other frame
             EV << "Dropping frame: channel is disabled. " << endl;
             
             return;
