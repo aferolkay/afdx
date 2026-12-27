@@ -2,7 +2,11 @@
 
 #include <algorithm>
 
+#include "inet/clock/common/ClockTime.h"
+#include "inet/clock/base/ClockBase.h"
+#include "inet/clock/contract/ClockTime.h"
 #include "messages/SubsystemMessage_m.h"
+#include "omnetpp/cexception.h"
 #include "omnetpp/csimplemodule.h"
 #include "omnetpp/simtime_t.h"
 
@@ -36,9 +40,17 @@ namespace afdx {
         else if (stage == inet::INITSTAGE_APPLICATION_LAYER) {
             generationTimer = new inet::ClockEvent("newJobTimer");
 
-            // If startTime has already passed, start immediately.
-            auto firstTime = std::max(startTime, clock->getClockTime());
-            clock->scheduleClockEventAt(firstTime, generationTimer);
+            if (timeSyncAware) {
+                /* necessary to eliminate packets burst that may arise in generated in [oldClock,newClock] */
+                generationTimer->setOverdueClockEventHandlingMode(inet::SKIP);
+                
+                check_and_cast<omnetpp::cComponent *>(clock)->subscribe(inet::ClockBase::timeChangedSignal, this);
+            }
+            
+            if (startTime < clock->getClockTime()) {
+                throw cRuntimeError("Initial clock time can't be larger than any VL's offset.");
+            }
+            clock->scheduleClockEventAt(startTime, generationTimer);
         }
     }
 
@@ -57,11 +69,17 @@ namespace afdx {
         }
         
         inet::clocktime_t interval = par("interArrivalTime"); 
-        if (interval <= 0) {
-            throw cRuntimeError("interArriveTime must be positive.");
-        }
+        if (interval <= 0) throw cRuntimeError("interArrivalTime must be positive.");
 
-        clock->scheduleClockEventAfter(interval, generationTimer);
+        if (!timeSyncAware) {
+            /* message generation interArrivalTime is independent of time syncronization */
+            clock->scheduleClockEventAfter(interval, generationTimer);
+        } else {
+            const inet::clocktime_t now = clock->getClockTime();
+            const auto nextGeneration = nextGenerationTime(now, interval);
+        
+            clock->scheduleClockEventAt(nextGeneration, generationTimer);
+        }
 
         if (baudrate == 0) {
             SendOptions opts;
@@ -85,6 +103,56 @@ namespace afdx {
         this->jobCounter++;
 
         return msg;
+    }
+
+    void Source_ext::receiveSignal(omnetpp::cComponent *source,
+                       omnetpp::simsignal_t signal,
+                       const omnetpp::SimTime& value,
+                       omnetpp::cObject *details) 
+    {
+        Enter_Method_Silent();
+
+        if (!timeSyncAware) {
+            return;
+        }
+
+        if (signal != inet::ClockBase::timeChangedSignal)
+        {
+            return;
+        }
+
+        if (generationTimer == nullptr)
+        {
+            return;
+        }
+
+        /* A pending timer is still registered with the clock.
+         * A skipped timer has been detached but has not been deleted.
+         */
+         if (generationTimer->getClock() != nullptr) {
+            return;
+        }
+
+        const inet::clocktime_t interval = par("interArrivalTime");
+        if (interval <= 0) throw cRuntimeError("interArrivalTime must be positive.");
+
+        const auto next = nextGenerationTime(clock->getClockTime(), interval);
+
+        clock->scheduleClockEventAt(next, generationTimer);
+    }
+
+    inet::clocktime_t Source_ext::nextGenerationTime(inet::clocktime_t now, inet::clocktime_t interArrivalTime) 
+    {   
+        if (now < startTime) {
+            return startTime;
+        }
+
+        /* offset + k * BAG */
+        const auto periodRaw = interArrivalTime.raw();
+        const auto elapsedRaw = (now - startTime).raw();
+        const auto remainingRaw = periodRaw - (elapsedRaw % periodRaw);
+
+        return now + inet::ClockTime::fromRaw(remainingRaw);
     }
 }; // namespace afdx
 

@@ -16,18 +16,8 @@
 
 using namespace queueing;
 namespace afdx {
-    class Source_ext : public SourceBase
+    class Source_ext : public SourceBase, public omnetpp::cListener
     {
-        private:
-            inet::IClock *clock = nullptr; /* parent module's free running clock */
-            inet::ClockEvent *generationTimer = nullptr;
-
-            inet::clocktime_t startTime;
-            inet::clocktime_t stopTime;
-            
-            int numJobs;
-            double baudrate;
-
         public:
             ~Source_ext() override;
 
@@ -37,6 +27,26 @@ namespace afdx {
             void initialize(int stage) override;
             void handleMessage(cMessage *msg) override;
             Job *createJob() override;
+
+            void receiveSignal(omnetpp::cComponent *source,
+                               omnetpp::simsignal_t signal,
+                               const omnetpp::SimTime& value,
+                               omnetpp::cObject *details) override;
+        
+        private:
+            inet::clocktime_t nextGenerationTime(inet::clocktime_t now, inet::clocktime_t interArrivalTime);
+        
+        private:
+            inet::IClock *clock = nullptr; /* parent module's free running clock */
+            inet::ClockEvent *generationTimer = nullptr;
+
+            inet::clocktime_t startTime;
+            inet::clocktime_t stopTime;
+            
+            int numJobs;
+            double baudrate;
+            bool timeSyncAware = true;
+
     };
 }; // namespace afdx
 
