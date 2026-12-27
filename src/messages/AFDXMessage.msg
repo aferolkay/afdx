@@ -42,13 +42,15 @@ message AFDXMessage extends queueing::Job
     // True after a switch input MAC has recorded the ingress time.
     bool hasSwitchIngressTime = false;
     
+    // Ethernet payload protocol: IPv4 by default.
+    int etherType = 0x0800;
 	
     // preamble (7)
     // SFD (1)
     // *** start ethernet frame ***
     // abstract string ethDestAddr; // (6) derived as: 00000011 00000000 00000000 00000000 vvvvvvvv vvvvvvvv     
     // abstract string ethSrcAddr; // (6) derived as: 00000010 00000000 00000000 nnnnnnnn eeeeeeee iii00000
-    // type (2) - always IPv4
+    // EtherType (2): etherType field above
     // payload (46-1500)
     // FCS (4)
     // *** end ethernet frame ***

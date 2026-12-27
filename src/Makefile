@@ -37,6 +37,7 @@ OBJS = \
     $O/frame_validation/IntegrityChecker.o \
     $O/mac/MAC.o \
     $O/marshalling/AFDXMarshall.o \
+    $O/ptp/Ptp.o \
     $O/queueing/PassiveQueue.o \
     $O/redundancy/RedundancyChecker.o \
     $O/redundancy/RedundancyController.o \
@@ -48,11 +49,13 @@ OBJS = \
     $O/topology/ConnDef.o \
     $O/traffic_policy/TrafficPolicy.o \
     $O/messages/AFDXMessage_m.o \
+    $O/messages/PtpMessage_m.o \
     $O/messages/SubsystemMessage_m.o
 
 # Message files
 MSGFILES = \
     messages/AFDXMessage.msg \
+    messages/PtpMessage.msg \
     messages/SubsystemMessage.msg
 
 # SM files
