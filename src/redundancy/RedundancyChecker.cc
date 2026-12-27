@@ -8,6 +8,7 @@
 
 #include "RedundancyChecker.h"
 #include "inet/clock/contract/ClockTime.h"
+#include "inet/clock/model/SettableClock.h"
 #include "messages/AFDXMessage_m.h"
 
 namespace afdx {
@@ -18,7 +19,9 @@ namespace afdx {
     {
         isEnabled = par("enabled");
         skewMax = par("skewMax");
-        clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
+
+        auto *settableClock = inet::getModuleFromPar<inet::SettableClock>(par("clockModule"), this);
+        freeRunningClock = settableClock->getUnderlyingClock();
     }
 
     void RedundancyChecker::handleMessage(cMessage *msg)
@@ -30,7 +33,7 @@ namespace afdx {
             return;
         }
         
-        const auto arrivalTime = clock->getClockTime();
+        const auto arrivalTime = freeRunningClock->getClockTime();
         AFDXMessage* afdxMessage = check_and_cast<AFDXMessage*>(msg);
         const int vlId = afdxMessage->getVirtualLinkId();
         const int sequenceNumber = afdxMessage->getSeqNum();
