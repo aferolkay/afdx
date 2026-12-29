@@ -19,6 +19,7 @@ simple Ptp
         // Ethernet frame including header and FCS.
         // Excludes preamble/SFD and inter-frame gap.
         int syncFrameBytes = default(64);
+        int delayReqFrameBytes = default(64);
 
         @class(Ptp);
         @display("i=block/timer");

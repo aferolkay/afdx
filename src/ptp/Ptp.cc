@@ -40,6 +40,7 @@ namespace afdx {
 
             bag = par("bag");
             syncFrameBytes = par("syncFrameBytes").intValue();
+            delayReqFrameBytes = par("delayReqFrameBytes").intValue();
             
             esId = getParentModule()->getIndex();
             masterRole = (esId == masterId);
@@ -101,6 +102,10 @@ namespace afdx {
             switch (frame->getPtpMessageType()) {
                 case PTP_SYNC:
                     handleSync(frame);
+                    break;
+
+                case PTP_DELAY_REQ:
+                    handleDelayReq(frame);
                     break;
                 
                 default:
@@ -177,18 +182,116 @@ namespace afdx {
             throw omnetpp::cRuntimeError("Received Sync has an invaild reception interface.");
         }
 
-        EV_INFO << "PTP Sync accepted: ES=" << esId
-            << ", master=" << frame->getMasterId()
+        const uint64_t roundId = frame->getRoundId();
+
+        if (haveAcceptedRound && roundId <= lastAcceptedRound) {
+            EV_INFO << "Ignoring duplicate/stale Sync: ES=" << esId << ", round=" << roundId << "\n";
+
+            delete frame;
+            return;
+        }
+
+        SlaveRoundState state;
+        state.t1Ticks = frame->getT1Ticks();
+        state.t2Ticks = frame->getRxTimestampTicks();
+        state.interfaceId = rxInterface;
+
+        slaveRounds.emplace(roundId, state);
+        haveAcceptedRound = true;
+        lastAcceptedRound = roundId;
+
+        while (slaveRounds.size() > 8) {
+            slaveRounds.erase(slaveRounds.begin());
+        }
+
+        EV_INFO << "PTP Sync stored: ES=" << esId
             << ", round=" << frame->getRoundId()
             << ", interface=" << rxInterface
             << ", t1Ticks=" << frame->getT1Ticks()
             << ", t2Ticks=" << frame->getRxTimestampTicks()
+            << "\n";
+
+        delete frame;
+
+        sendDelayReq(roundId);
+    }
+
+    void Ptp::handleDelayReq(PtpMessage *frame)
+    {
+        if (!masterRole) {
+            throw omnetpp::cRuntimeError("DelayReq delivered to a slave.");
+        }
+
+        if (frame->getMasterId() != esId || frame->getSenderId() < 0 || frame->getSenderId() == esId) {
+            throw omnetpp::cRuntimeError("DelayReq has invalid master or sender identity.");
+        }
+
+        const int interfaceId = frame->getInterfaceId();
+        if (interfaceId != 1 && interfaceId != 2) {
+            throw omnetpp::cRuntimeError("DelayReq has an invalid transmit interface.");
+        }
+
+        EV_INFO << "PTP DelayReq received: master=" << esId
+            << ", slave=" << frame->getSenderId()
+            << ", round=" << frame->getRoundId()
+            << ", interface=" << interfaceId
+            << ", VL=" << frame->getVirtualLinkId()
             << ", processingSimulationTime=" << omnetpp::simTime()
             << "\n";
 
         delete frame;
     }
 
+    void Ptp::sendDelayReq(uint64_t roundId)
+    {
+        if (masterRole) {
+            throw omnetpp::cRuntimeError("Master must not generate DelayReq.");
+        }
+
+        auto it = slaveRounds.find(roundId);
+        if (it == slaveRounds.end()) {
+            throw omnetpp::cRuntimeError("Cannot generate DelayReq without stored Sync state.");
+        }
+
+        auto& state = it->second;
+
+        if (state.delayReqQueued) {
+            return;
+        }
+
+        auto *frame = new PtpMessage("PTP-DelayReq");
+
+        frame->setPtpMessageType(PTP_DELAY_REQ);
+        frame->setRoundId(roundId);
+        frame->setMasterId(masterId);
+        frame->setSenderId(esId);
+
+        frame->setVirtualLinkId(delayReqVirtualLinkId);
+        frame->setEquipmentId(esId);
+        frame->setByteLength(delayReqFrameBytes);
+        frame->setSeqNum(0);
+
+        frame->setBagValue(bag.dbl());
+
+        const double accountedBits = (delayReqFrameBytes + 20.0) * 8.0;
+        frame->setRho(accountedBits / bag.dbl());
+        frame->setSigma(2.0 * accountedBits);
+
+        frame->setHasT1(false);
+        frame->setHasRxTimestamp(false);
+
+        NetworkStatistics::get(this)->recordSource(delayReqVirtualLinkId, frame->getCreationTime());
+
+        EV_INFO << "Queuing PTP DelayReq: ES=" << esId
+                << ", round=" << roundId
+                << ", VL=" << delayReqVirtualLinkId
+                << ", interface=" << state.interfaceId
+                << ", clockTime=" << clock->getClockTime()
+                << "\n";
+
+        state.delayReqQueued = true;
+        send(frame, "out");
+    }
 
     void Ptp::validityCheck()
     {
@@ -202,6 +305,9 @@ namespace afdx {
 
         if (syncFrameBytes < 64 || syncFrameBytes > 1518) 
             throw omnetpp::cRuntimeError("syncFrameBytes must be between 64 and 1518.");
+
+        if (delayReqFrameBytes < 64 || delayReqFrameBytes > 1518)
+            throw omnetpp::cRuntimeError("delayReqFrameBytes must be between 64 and 1518.");
 
         // Current RegulatorLogic stores VL IDs in cMessage::kind.
         if (syncVirtualLinkId > 32767 || (!masterRole && delayReqVirtualLinkId > 32767))

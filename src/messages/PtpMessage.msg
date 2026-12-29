@@ -45,4 +45,8 @@ message PtpMessage extends AFDXMessage
     bool hasRxTimestamp = false;
     uint32_t rxTimestampTicks = 0;
     int rxInterfaceId = -1;
+
+    // Local transmit instruction, not transmitted payload.
+    // 0 = both enabled planes, 1 = A only, 2 = B only.
+    int txInterfaceId = 0;
 }

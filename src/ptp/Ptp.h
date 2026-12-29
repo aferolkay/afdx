@@ -3,6 +3,9 @@
 
 #include <omnetpp.h>
 
+#include <cstdint>
+#include <map>
+
 #include "inet/clock/contract/ClockTime.h"
 #include "inet/clock/common/ClockEvent.h"
 #include "inet/common/InitStages.h"
@@ -29,11 +32,21 @@ namespace afdx {
 
     private:
       void sendSync();
+      void sendDelayReq(uint64_t roundId);
       void handleSync(PtpMessage *frame);
-      
+      void handleDelayReq(PtpMessage *frame);
+
       void validityCheck();
 
     private:
+      struct SlaveRoundState
+      {
+          uint32_t t1Ticks = 0;
+          uint32_t t2Ticks = 0;
+          int interfaceId = -1;
+          bool delayReqQueued = false;
+      };
+
       bool enabled = false;
       bool masterRole = false;
     
@@ -56,6 +69,12 @@ namespace afdx {
       inet::clocktime_t bag;
       int syncFrameBytes = 64;
 
+      std::map<uint64_t, SlaveRoundState> slaveRounds;
+      
+      bool haveAcceptedRound = false;
+      uint64_t lastAcceptedRound = 0;
+
+      int delayReqFrameBytes = 64;
   };
 
 } // namespace afdx
