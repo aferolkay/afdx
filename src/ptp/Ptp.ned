@@ -14,10 +14,16 @@ simple Ptp
         int syncVirtualLinkId = default(-1);
         int delayReqVirtualLinkId = default(-1);
 
-        @class(afdx::Ptp);
+        double bag @unit(s) = default(1ms);
+
+        // Ethernet frame including header and FCS.
+        // Excludes preamble/SFD and inter-frame gap.
+        int syncFrameBytes = default(64);
+
+        @class(Ptp);
         @display("i=block/timer");
 
     gates:
-        input in;
+        input in @loose;
         output out;
 }

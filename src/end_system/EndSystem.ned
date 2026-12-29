@@ -18,6 +18,7 @@ import afdx.frame_validation.IntegrityChecker;
 import afdx.queueing.PassiveQueue;
 import afdx.regulation.RegulatorLogic;
 import afdx.redundancy.RedundancyController;
+import afdx.ptp.Ptp;
 import inet.clock.model.SettableClock;
 
 //
@@ -84,6 +85,10 @@ module EndSystem
         afdxMarshall[messageCount]: AFDXMarshall {
             @display("p=67.33228,41.476685,c,10,10");
         }
+        ptp: Ptp {
+            clockModule = default("^.clock");
+            @display("p=65,110;i=block/timer");
+        }
     connections:
         ethPortA <--> macA.eth;
         ethPortB <--> macB.eth;
@@ -96,6 +101,7 @@ module EndSystem
             messageSource[i].out --> Cable {  datarate = parent.messageSource[i].baudrate; length = 0m; } --> afdxMarshall[i].in;
             afdxMarshall[i].out --> latencyTechTx.in++;
         }
+        ptp.out --> regulatorLogic.in++;
         latencyTechTx.out --> regulatorLogic.in++;
         redundancyChecker.out --> latencyTechRx.in++;
         latencyTechRx.out --> messageSink.in++;

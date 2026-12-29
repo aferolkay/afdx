@@ -1,42 +1,76 @@
 #include "Ptp.h"
 
+#include "inet/clock/common/ClockEvent_m.h"
 #include "inet/clock/model/SettableClock.h"
+#include "inet/common/InitStages.h"
 #include "inet/common/ModuleAccess.h"
 #include "omnetpp/cexception.h"
 #include "omnetpp/regmacros.h"
 
+#include "messages/PtpMessage_m.h"
+#include "statistics/NetworkStatistics.h"
+
 namespace afdx {
+
+    Ptp::~Ptp()
+    {
+        if (syncTimer != nullptr) {
+            if (syncTimer->getClock() != nullptr)
+                clock->cancelClockEvent(syncTimer);
+
+            cancelAndDelete(syncTimer);
+        }
+    }
 
     Define_Module(Ptp);
 
-    void Ptp::initialize()
+    void Ptp::initialize(int stage)
     {
-        enabled = par("enabled").boolValue();
-        masterId = par("masterId").intValue();
+        if (stage == inet::INITSTAGE_LOCAL) {
+            
+            enabled = par("enabled").boolValue();
+            masterId = par("masterId").intValue();
 
-        syncInterval = par("syncInterval");
-        responseTimeout = par("responseTimeout"); 
+            syncInterval = par("syncInterval");
+            responseTimeout = par("responseTimeout"); 
 
-        syncVirtualLinkId = par("syncVirtualLinkId").intValue();
-        delayReqVirtualLinkId = par("delayReqVirtualLinkId").intValue();
+            syncVirtualLinkId = par("syncVirtualLinkId").intValue();
+            delayReqVirtualLinkId = par("delayReqVirtualLinkId").intValue();
 
-        esId = getParentModule()->getIndex();
-        masterRole = (esId == masterId);
+            bag = par("bag");
+            syncFrameBytes = par("syncFrameBytes").intValue();
+            
+            esId = getParentModule()->getIndex();
+            masterRole = (esId == masterId);
 
-        if (!enabled) {
-            return;
+            if (!enabled) {
+                return;
+            }
+
+            validityCheck();
+
+            clock = inet::getModuleFromPar<inet::SettableClock>(par("clockModule"), this);
+
+            EV_INFO << "PTP configured: ES=" << esId
+                << ", role=" << (masterRole ? "master" : "slave")
+                << ", masterId=" << masterId
+                << ", syncInterval=" << syncInterval
+                << ", responseTimeout=" << responseTimeout
+                << "\n";
         }
 
-        validityCheck();
+        if (stage == inet::INITSTAGE_APPLICATION_LAYER) {
+            
+            if (!enabled || !masterRole) {
+                return;
+            }
 
-        clock = inet::getModuleFromPar<inet::SettableClock>(par("clockModule"), this);
+            /* by this stage, clock initialization is complete */
+            syncTimer = new inet::ClockEvent("ptpSyncTimer");
 
-        EV_INFO << "PTP configured: ES=" << esId
-            << ", role=" << (masterRole ? "master" : "slave")
-            << ", masterId=" << masterId
-            << ", syncInterval=" << syncInterval
-            << ", responseTimeout=" << responseTimeout
-            << "\n";
+            nextSyncTime = clock->getClockTime() + syncInterval;
+            clock->scheduleClockEventAt(nextSyncTime, syncTimer);
+        }
     }
 
     void Ptp::handleMessage(omnetpp::cMessage *msg)
@@ -46,10 +80,56 @@ namespace afdx {
             return;
         }
 
-        // Frame processing will be implemented in a later milestone.
-        throw omnetpp::cRuntimeError(
-            "PTP received message '%s', but message handling has not been implemented yet.",
-            msg->getName());
+        /* handle periodic sync initiative when master */
+        if (syncTimer != nullptr && msg == syncTimer) {
+            sendSync();
+
+            nextSyncTime += syncInterval;
+            clock->scheduleClockEventAt(nextSyncTime, syncTimer);
+            
+            return;
+        }
+
+        throw omnetpp::cRuntimeError("PTP received message '%s', but message handling has not been implemented yet.", msg->getName());
+    }
+
+    void Ptp::sendSync()
+    {
+        auto *frame = new PtpMessage("PTP-Sync");
+
+        frame->setPtpMessageType(PTP_SYNC);
+        frame->setRoundId(nextRoundId++);
+        frame->setMasterId(masterId);
+        frame->setSenderId(esId);
+
+        frame->setVirtualLinkId(syncVirtualLinkId);
+        frame->setEquipmentId(esId);
+        frame->setByteLength(syncFrameBytes);
+
+        /* This value is being overwritten in redundancy controller */
+        frame->setSeqNum(0);
+
+        frame->setBagValue(bag.dbl());
+
+        /* Match TrafficPolicy's accounting: frame bytes + 8-byte preamble/SFD + 12-byte IFG. */
+        const double accountedBits = (syncFrameBytes + 20.0) * 8.0;
+
+        frame->setRho(accountedBits / bag.dbl());
+        frame->setSigma(2.0 * accountedBits);
+
+        frame->setHasT1(false);
+        frame->setT1Ticks(0);
+        frame->setHasRxTimestamp(false);
+
+        NetworkStatistics::get(this)->recordSource(syncVirtualLinkId, frame->getCreationTime());
+
+        EV_INFO << "Queuing PTP Sync: round=" << frame->getRoundId()
+                << ", master=" << masterId
+                << ", VL=" << syncVirtualLinkId
+                << ", clockTime=" << clock->getClockTime()
+                << "\n";
+
+        send(frame,"out");
     }
 
     void Ptp::validityCheck()
@@ -59,6 +139,15 @@ namespace afdx {
         if (syncInterval <= 0)                  throw omnetpp::cRuntimeError("syncInterval must be positive.");
         if (responseTimeout <= 0)               throw omnetpp::cRuntimeError("responseTimeout must be positive.");
         if (responseTimeout >= syncInterval)    throw omnetpp::cRuntimeError("responseTimeout must be smaller than syncInterval.");
+        if (bag <= 0)                           throw omnetpp::cRuntimeError("bag must be positive.");
+        if (syncInterval < bag)                 throw omnetpp::cRuntimeError("syncInterval must not be smaller than bag.");
+
+        if (syncFrameBytes < 64 || syncFrameBytes > 1518) 
+            throw omnetpp::cRuntimeError("syncFrameBytes must be between 64 and 1518.");
+
+        // Current RegulatorLogic stores VL IDs in cMessage::kind.
+        if (syncVirtualLinkId > 32767 || (!masterRole && delayReqVirtualLinkId > 32767))
+            throw omnetpp::cRuntimeError("Current RegulatorLogic requires PTP VL IDs not exceeding 32767.");
 
         // AFDX VL identifiers are 16-bit values.
         if (syncVirtualLinkId < 0 || syncVirtualLinkId > 0xFFFF)
