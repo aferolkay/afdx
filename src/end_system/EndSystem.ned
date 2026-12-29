@@ -22,7 +22,7 @@ import afdx.ptp.Ptp;
 import inet.clock.model.SettableClock;
 
 //
-// This module represents an EndSystem device in an AFDX network. It has two 
+// This module represents an EndSystem device in an AFDX network. It has two
 // separate ethernet interfaces which should be attached to different networks
 //
 
@@ -56,10 +56,14 @@ module EndSystem
         macB: MAC {
             @display("p=218.0246,58.71644");
             clockModule = default("^.clock"); // EndSystem.clock
+            ptpTimestampingEnabled = default(true);
+            ptpInterfaceId = default(2);
         }
         macA: MAC {
             @display("p=218.0246,33.682297");
             clockModule = default("^.clock"); // EndSystem.clock
+            ptpTimestampingEnabled = default(true);
+            ptpInterfaceId = default(1);
         }
         txQueueA: PassiveQueue {
             @display("p=182.74922,16.385983");
@@ -87,7 +91,7 @@ module EndSystem
         }
         ptp: Ptp {
             clockModule = default("^.clock");
-            @display("p=65,110;i=block/timer");
+            @display("p=72.7,63.1;i=block/timer");
         }
     connections:
         ethPortA <--> macA.eth;

@@ -10,10 +10,20 @@
 #include "inet/clock/contract/ClockTime.h"
 #include "inet/clock/contract/IClock.h"
 #include "inet/common/ModuleAccess.h"
+#include "omnetpp/cexception.h"
+#include "omnetpp/checkandcast.h"
+#include "omnetpp/cmessage.h"
+#include "omnetpp/cpacket.h"
 #include "omnetpp/csimulation.h"
+#include "omnetpp/errmsg.h"
 #include "omnetpp/simtime.h"
+
+#include "omnetpp/simtime_t.h"
 #include "statistics/NetworkStatistics.h"
 #include "messages/AFDXMessage_m.h"
+#include "messages/PtpMessage_m.h"
+#include "ptp/PtpTime.h"
+#include <cstdint>
 
 namespace afdx {
 
@@ -28,6 +38,11 @@ namespace afdx {
 
     MAC::~MAC()
     {
+        for (auto *msg : pendingReceptions) {
+            cancelAndDelete(msg);
+        }
+        pendingReceptions.clear();
+        
         delete selectionStrategy;
         cancelAndDelete(endServiceMsg);
     }
@@ -56,9 +71,19 @@ namespace afdx {
             error("invalid selection strategy");
         }
         maxFrameAge = par("maxFrameAge");
-        enforceSwitchMaxDelay = par("enforceSwitchMaxDelay");
+        enforceSwitchMaxDelay = par("enforceSwitchMaxDelay").boolValue();
+        ptpTimestampingEnabled = par("ptpTimestampingEnabled").boolValue();
 
         clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
+
+        ptpInterfaceId = par("ptpInterfaceId").intValue();
+        if (ptpTimestampingEnabled && (ptpInterfaceId < 1 || ptpInterfaceId > 2)) {
+            throw cRuntimeError("PTP timestamping requires ptpInterfaceId 1 or 2.");
+        }
+
+        /* This gate setting applies to every packet arriving on the gate.
+         * Endpoint MACs will explicitly wait for reception completion below. */
+        gate("eth$i")->setDeliverImmediately(ptpTimestampingEnabled);
     }
 
     /*
@@ -67,20 +92,36 @@ namespace afdx {
     * If an error occurs, it schedules an endServiceMsg. And this action will request a message from a the queue(block next door) which leads to a trigger from port in
     * */
     void MAC::handleMessage(cMessage *msg)
-    {
-        const std::string blockName = (this->getParentModule()->getParentModule())->getName(); /* retrieve switch name  */
-        
+    {      
         if (msg == endServiceMsg) {
             handleFinishTransmit(msg);
+            
+            return;
+        }
+
+        /* A frame previously delivered at reception start has now reached its scheduled reception-copletion time. */
+        if (msg->isSelfMessage()) {
+            
+            auto it = pendingReceptions.find(msg);
+            if (it == pendingReceptions.end()) {
+                throw cRuntimeError("Self message arrived for a frame that was not pending!");
+            }
+            
+            pendingReceptions.erase(it);
+            handleReceiveFrame(msg);
             
             return;
         }
                 
         // received on Ethernet in port
         if (msg->arrivedOn("eth$i")) {
-            handleReceiveFrame(msg);
+            if (ptpTimestampingEnabled) {
+                handleReceptionStart(msg);
+            } else {
+                handleReceiveFrame(msg);
+            }
 
-            return; // do not allow a fall-back because msg->arrivedOn("in") would return now true (we already sent out the message)
+            return; 
         }
 
         // frame to be sent to Ethernet out port
@@ -216,6 +257,7 @@ namespace afdx {
             }
         }
 
+        timestampPtpSync(msg);
         send(msg, ethOutGate);
 
         // calculate inter-frame gap (12byte) and add it to the processing time
@@ -243,5 +285,110 @@ namespace afdx {
 
         return;
     }
+
+    void MAC::handleReceptionStart(cMessage *msg)
+    {
+        auto *packet = check_and_cast<cPacket *>(msg);
+
+        if (packet->isUpdate()) {
+            throw cRuntimeError("MAC reception updates are not supported.");
+        }
+
+        const simtime_t remaining = packet->getRemainingDuration();
+        if (remaining <= SIMTIME_ZERO) {
+            throw cRuntimeError("Received packet must have a positive remaning duration.");
+        }
+        
+        timestampPtpSyncReception(msg);
+
+        pendingReceptions.insert(msg);
+        scheduleAt(simTime() + remaining, msg);
+    }
+
+    void MAC::timestampPtpSync(cMessage *msg)
+    {
+        if (!ptpTimestampingEnabled) {
+            return;
+        }
+
+        auto *frame = check_and_cast<AFDXMessage *>(msg);
+        if (frame->getEtherType() != 0x88F7) {
+            return;
+        }
+
+        auto *sync = check_and_cast<PtpMessage*>(frame);
+        if (sync->getPtpMessageType() != PTP_SYNC) {
+            return;
+        }
+
+        const int localEsId = getParentModule()->getIndex();
+        if (localEsId < 0 || sync->getMasterId() != localEsId) {
+            throw cRuntimeError("Sync transmission timestamp must occur at the master Ensystems output MAC");
+        }
+
+        if (sync->getHasT1()) {
+            throw cRuntimeError("Syncalready has tt1 before origination MAC transmission.");
+        }
+
+        const auto txClockTime = clock->getClockTime();
+        const uint32_t ticks = afdx::ptp::encodeTimestamp(txClockTime);
+
+        sync->setT1Ticks(ticks);
+        sync->setHasT1(true);
+
+        EV_INFO << "PTP Sync TX: ES=" << localEsId
+            << ", MAC=" << getName()
+            << ", interface=" << sync->getInterfaceId()
+            << ", round=" << sync->getRoundId()
+            << ", simulationTime=" << simTime()
+            << ", clockTime=" << txClockTime
+            << ", t1Ticks=" << ticks
+            << "\n";
+    }
+
+    void MAC::timestampPtpSyncReception(cMessage *msg)
+    {
+        if (!ptpTimestampingEnabled) {
+            return;
+        }
+
+        auto *frame = check_and_cast<AFDXMessage *>(msg);
+        if (frame ->getEtherType() != 0x88F7) {
+            return;
+        }
+
+        auto *sync = check_and_cast<PtpMessage *>(msg);
+        if (sync->getPtpMessageType() != PTP_SYNC) {
+            return;
+        }
+
+        const int localEsId = getParentModule()->getIndex();
+        if (localEsId < 0) {
+            throw cRuntimeError("PTP reception timestamping requires an indexed EndSystem.");
+        }
+
+            // A Sync returned to its origin is not a slave measurement.
+        if (localEsId == sync->getMasterId()) {
+            throw cRuntimeError("Master should be the one sending SYNC messages, not receiving.");
+        }
+
+        const auto rxClockTime = clock->getClockTime();
+        const uint32_t ticks = afdx::ptp::encodeTimestamp(rxClockTime);
+
+        sync->setRxTimestampTicks(ticks);
+        sync->setHasRxTimestamp(true);
+        sync->setRxInterfaceId(ptpInterfaceId);
+
+        EV_INFO << "PTP Sync RX start: ES=" << localEsId
+            << ", MAC=" << getName()
+            << ", interface=" << ptpInterfaceId
+            << ", round=" << sync->getRoundId()
+            << ", simulationTime=" << simTime()
+            << ", clockTime=" << rxClockTime
+            << ", t1Ticks=" << sync->getT1Ticks()
+            << ", t2Ticks=" << ticks
+            << "\n";
+    }
+
 
 } // namespace afdx

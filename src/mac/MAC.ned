@@ -21,6 +21,9 @@ simple MAC
     double maxFrameAge @unit("s") = default(1s);
     string clockModule = default("^.clock");
     bool enforceSwitchMaxDelay = default(false);
+    bool ptpTimestampingEnabled = default(false);
+    // Local redundancy plane: 1 = A, 2 = B.
+    int ptpInterfaceId = default(-1);
     gates:
         inout eth;
         input in[];
