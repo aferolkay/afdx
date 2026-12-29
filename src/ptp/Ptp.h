@@ -20,8 +20,10 @@ namespace afdx {
   class Ptp : public omnetpp::cSimpleModule
   {
     public:
-      ~Ptp() override;
-
+    public:
+    ~Ptp() override;
+    
+      void recordDelayReqRx(uint64_t roundId, int slaveId, int interfaceId, uint32_t t4Ticks);
       void recordDelayReqTx(uint64_t roundId, int interfaceId, uint32_t t3Ticks);
 
     protected:
@@ -51,6 +53,20 @@ namespace afdx {
           uint32_t t3Ticks[2] = {};
           bool hasT3[2] = {};
       };
+
+      struct MasterSlaveTimestamps
+      {
+          // Index 0 = plane A; index 1 = plane B.
+          uint32_t t4Ticks[2] = {};
+          bool hasT4[2] = {};
+      };
+
+      struct MasterRoundState
+      {
+          std::map<int, MasterSlaveTimestamps> slaves;
+      };
+
+      std::map<uint64_t, MasterRoundState> masterRounds;
 
       bool enabled = false;
       bool masterRole = false;

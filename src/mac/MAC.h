@@ -43,6 +43,7 @@ namespace afdx {
             void timestampPtpSync(cMessage *msg);
             void timestampPtpSyncReception(cMessage *msg);
             void timestampPtpDelayReq(cMessage *msg);
+            void timestampPtpDelayReqReception(cMessage *msg);
 
         private:
             queueing::SelectionStrategy *selectionStrategy;

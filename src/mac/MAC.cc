@@ -302,6 +302,7 @@ namespace afdx {
         }
         
         timestampPtpSyncReception(msg);
+        timestampPtpDelayReqReception(msg);
 
         pendingReceptions.insert(msg);
         scheduleAt(simTime() + remaining, msg);
@@ -436,6 +437,61 @@ namespace afdx {
                 << ", simulationTime=" << simTime()
                 << ", clockTime=" << txClockTime
                 << ", t3Ticks=" << ticks
+                << "\n";
+    }
+
+    void MAC::timestampPtpDelayReqReception(cMessage *msg)
+    {
+        if (!ptpTimestampingEnabled) {
+            return;
+        }
+
+        auto *frame = check_and_cast<AFDXMessage *>(msg);
+        if (frame->getEtherType() != 0x88F7) {
+            return;
+        }
+
+        auto *request = check_and_cast<PtpMessage *>(frame);
+        if (request->getPtpMessageType() != PTP_DELAY_REQ) {
+            return;
+        }
+
+        const int localEsId = getParentModule()->getIndex();
+        if (localEsId < 0 ||
+            request->getMasterId() != localEsId ||
+            request->getSenderId() < 0 ||
+            request->getSenderId() == localEsId) {
+            throw cRuntimeError("DelayReq reception timestamping must occur at the destination master MAC.");
+        }
+
+        if (ptpInterfaceId != 1 && ptpInterfaceId != 2) {
+            throw cRuntimeError( "Invalid local interface for DelayReq reception.");
+        }
+
+        // Your topology connects plane A to A and plane B to B.
+        if (request->getInterfaceId() != ptpInterfaceId) {
+            throw cRuntimeError("DelayReq transmit and receive planes do not match.");
+        }
+
+        const auto rxClockTime = clock->getClockTime();
+        const uint32_t ticks = afdx::ptp::encodeTimestamp(rxClockTime);
+
+        // Preserve the first-bit timestamp in this packet too.
+        request->setRxTimestampTicks(ticks);
+        request->setRxInterfaceId(ptpInterfaceId);
+        request->setHasRxTimestamp(true);
+
+        auto *ptpModule = check_and_cast<Ptp *>(getParentModule()->getSubmodule("ptp"));
+        ptpModule->recordDelayReqRx(request->getRoundId(), request->getSenderId(), ptpInterfaceId, ticks);
+
+        EV_INFO << "PTP DelayReq RX start: master=" << localEsId
+                << ", slave=" << request->getSenderId()
+                << ", MAC=" << getName()
+                << ", interface=" << ptpInterfaceId
+                << ", round=" << request->getRoundId()
+                << ", simulationTime=" << simTime()
+                << ", clockTime=" << rxClockTime
+                << ", t4Ticks=" << ticks
                 << "\n";
     }
 

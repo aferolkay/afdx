@@ -25,6 +25,61 @@ namespace afdx {
         }
     }
 
+    void Ptp::recordDelayReqRx(uint64_t roundId, int slaveId, int interfaceId, uint32_t ticks) {
+        
+        Enter_Method("recordDelayReqRx");
+        
+        if (!enabled || !masterRole) {
+            throw omnetpp::cRuntimeError("DelayReq RX timestamp delivered to an inactive or slave Ptp module.");
+        }
+
+        if (interfaceId != 1 && interfaceId != 2) {
+            throw omnetpp::cRuntimeError("Invalid interface for DelayReq RX timestamp.");
+        }
+
+        // EndSystems are members of the same indexed module vector.
+        const int numberOfEndSystems = getParentModule()->getVectorSize();
+
+        if (slaveId < 0 || slaveId >= numberOfEndSystems || slaveId == esId) {
+            throw omnetpp::cRuntimeError("Invalid slave ID for DelayReq RX timestamp.");
+        }
+
+        auto roundIt = masterRounds.find(roundId);
+        if (roundIt == masterRounds.end()) {
+            EV_WARN << "Ignoring DelayReq RX timestamp for unknown or expired round: master=" << esId
+                    << ", slave=" << slaveId
+                    << ", round=" << roundId
+                    << ", interface=" << interfaceId
+                    << "\n";
+            return;
+        }
+
+        auto& timestamps = roundIt->second.slaves[slaveId];
+        const int index = interfaceId - 1;
+
+        // Preserve the first arrival if the same plane delivers
+        // another copy of this request.
+        if (timestamps.hasT4[index]) {
+
+            EV_ERROR << "Incoming duplicate DelayReq RX timestamp: slave="
+                     << slaveId
+                     << ", round=" << roundId
+                     << ", interface=" << interfaceId
+                     << "\n";
+            throw omnetpp::cRuntimeError("Duplicate DelayReq Rx on the same interface.");
+        }
+
+        timestamps.t4Ticks[index] = ticks;
+        timestamps.hasT4[index] = true;
+
+        EV_INFO << "PTP t4 stored: master=" << esId
+                << ", slave=" << slaveId
+                << ", round=" << roundId
+                << ", interface=" << interfaceId
+                << ", t4Ticks=" << ticks
+                << "\n";
+    }
+
     void Ptp::recordDelayReqTx(uint64_t roundId, int interfaceId, uint32_t ticks)
     {
         Enter_Method("recordDelayReqTx");
@@ -165,8 +220,14 @@ namespace afdx {
     {
         auto *frame = new PtpMessage("PTP-Sync");
 
+        const uint64_t roundId = nextRoundId++;
+        masterRounds.emplace(roundId, MasterRoundState{});
+        while (masterRounds.size() > 8) {
+            masterRounds.erase(masterRounds.begin());
+        }
+
         frame->setPtpMessageType(PTP_SYNC);
-        frame->setRoundId(nextRoundId++);
+        frame->setRoundId(roundId);
         frame->setMasterId(masterId);
         frame->setSenderId(esId);
 
@@ -269,9 +330,13 @@ namespace afdx {
             throw omnetpp::cRuntimeError("DelayReq has invalid master or sender identity.");
         }
 
-        const int interfaceId = frame->getInterfaceId();
+        if (!frame->getHasRxTimestamp()) {
+            throw omnetpp::cRuntimeError("DelayReq has no MAC reception timestamp.");
+        }
+
+        const int interfaceId = frame->getRxInterfaceId();;
         if (interfaceId != 1 && interfaceId != 2) {
-            throw omnetpp::cRuntimeError("DelayReq has an invalid transmit interface.");
+            throw omnetpp::cRuntimeError("DelayReq has an invalid receive interface.");
         }
 
         EV_INFO << "PTP DelayReq received: master=" << esId
@@ -280,6 +345,7 @@ namespace afdx {
             << ", interface=" << interfaceId
             << ", VL=" << frame->getVirtualLinkId()
             << ", processingSimulationTime=" << omnetpp::simTime()
+            << ", t4Ticks=" << frame->getRxTimestampTicks()
             << "\n";
 
         delete frame;
