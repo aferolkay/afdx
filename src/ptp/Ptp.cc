@@ -5,6 +5,7 @@
 #include "inet/common/InitStages.h"
 #include "inet/common/ModuleAccess.h"
 #include "omnetpp/cexception.h"
+#include "omnetpp/checkandcast.h"
 #include "omnetpp/regmacros.h"
 
 #include "messages/PtpMessage_m.h"
@@ -90,6 +91,25 @@ namespace afdx {
             return;
         }
 
+        if (msg->arrivedOn("in")) {
+            auto *frame = omnetpp::check_and_cast<PtpMessage *>(msg);
+
+            if (frame->getEtherType() != 0x88F7) {
+                throw omnetpp::cRuntimeError("Non-PTP frame delivered to Ptp module.");
+            }
+
+            switch (frame->getPtpMessageType()) {
+                case PTP_SYNC:
+                    handleSync(frame);
+                    break;
+                
+                default:
+                    throw omnetpp::cRuntimeError("PTP message type %d is not implemented yet.", frame->getPtpMessageType());
+            }
+
+            return;
+        }
+
         throw omnetpp::cRuntimeError("PTP received message '%s', but message handling has not been implemented yet.", msg->getName());
     }
 
@@ -131,6 +151,44 @@ namespace afdx {
 
         send(frame,"out");
     }
+
+    void Ptp::handleSync(PtpMessage *frame)
+    {
+        if (masterRole) {
+            throw omnetpp::cRuntimeError("Master shouldn't receive SYNC message");
+        }
+
+        if (frame->getMasterId() != masterId ||
+            frame->getSenderId() != masterId ||
+            frame->getVirtualLinkId() != syncVirtualLinkId) {
+            throw omnetpp::cRuntimeError("Sync from an unexpected master or VL.");
+        }
+
+        if (!frame->getHasT1()) {
+            throw omnetpp::cRuntimeError("Received Sync has no t1 timestamp.");
+        }
+
+        if (!frame->getHasRxTimestamp()) {
+            throw omnetpp::cRuntimeError("Received Sync has no MAC reception timestamp.");
+        }
+
+        const int rxInterface = frame->getRxInterfaceId();
+        if(rxInterface != 1 && rxInterface != 2) {
+            throw omnetpp::cRuntimeError("Received Sync has an invaild reception interface.");
+        }
+
+        EV_INFO << "PTP Sync accepted: ES=" << esId
+            << ", master=" << frame->getMasterId()
+            << ", round=" << frame->getRoundId()
+            << ", interface=" << rxInterface
+            << ", t1Ticks=" << frame->getT1Ticks()
+            << ", t2Ticks=" << frame->getRxTimestampTicks()
+            << ", processingSimulationTime=" << omnetpp::simTime()
+            << "\n";
+
+        delete frame;
+    }
+
 
     void Ptp::validityCheck()
     {

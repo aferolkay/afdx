@@ -24,6 +24,6 @@ simple Ptp
         @display("i=block/timer");
 
     gates:
-        input in @loose;
+        input in;
         output out;
 }

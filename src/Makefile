@@ -33,6 +33,7 @@ O = $(PROJECT_OUTPUT_DIR)/$(CONFIGNAME)/$(PROJECTRELATIVE_PATH)
 # Object files for local .cc, .msg and .sm files
 OBJS = \
     $O/diagnostics/SkewMaxTester.o \
+    $O/end_system/ReceiveDemultiplexer.o \
     $O/frame_validation/FrameFilter.o \
     $O/frame_validation/IntegrityChecker.o \
     $O/mac/MAC.o \

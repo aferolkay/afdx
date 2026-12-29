@@ -20,6 +20,7 @@ import afdx.regulation.RegulatorLogic;
 import afdx.redundancy.RedundancyController;
 import afdx.ptp.Ptp;
 import inet.clock.model.SettableClock;
+import afdx.end_system.ReceiveDemultiplexer;
 
 //
 // This module represents an EndSystem device in an AFDX network. It has two
@@ -93,6 +94,9 @@ module EndSystem
             clockModule = default("^.clock");
             @display("p=72.7,63.1;i=block/timer");
         }
+        rxDemultiplexer: ReceiveDemultiplexer {
+            @display("p=115,80");
+        }
     connections:
         ethPortA <--> macA.eth;
         ethPortB <--> macB.eth;
@@ -108,7 +112,9 @@ module EndSystem
         ptp.out --> regulatorLogic.in++;
         latencyTechTx.out --> regulatorLogic.in++;
         redundancyChecker.out --> latencyTechRx.in++;
-        latencyTechRx.out --> messageSink.in++;
+        latencyTechRx.out --> rxDemultiplexer.in;
+        rxDemultiplexer.dataOut --> messageSink.in++;
+        rxDemultiplexer.ptpOut --> ptp.in;
         regulatorLogic.out --> redundancyController.in++;
         redundancyController.outA --> txQueueA.in++;
         redundancyController.outB --> txQueueB.in++;

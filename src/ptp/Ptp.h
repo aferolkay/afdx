@@ -12,6 +12,7 @@ namespace inet {
 }
 
 namespace afdx {
+  class PtpMessage;
 
   class Ptp : public omnetpp::cSimpleModule
   {
@@ -28,6 +29,7 @@ namespace afdx {
 
     private:
       void sendSync();
+      void handleSync(PtpMessage *frame);
       
       void validityCheck();
 
