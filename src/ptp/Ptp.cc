@@ -13,6 +13,8 @@
 
 namespace afdx {
 
+    Define_Module(Ptp);
+
     Ptp::~Ptp()
     {
         if (syncTimer != nullptr) {
@@ -23,7 +25,48 @@ namespace afdx {
         }
     }
 
-    Define_Module(Ptp);
+    void Ptp::recordDelayReqTx(uint64_t roundId, int interfaceId, uint32_t ticks)
+    {
+        Enter_Method("recordDelayReqTx");
+
+        if (!enabled || masterRole) {
+            throw omnetpp::cRuntimeError("DelayReq TX timestamp delivered to an inactive or master Ptp module.");
+        }
+
+        if (interfaceId != 1 && interfaceId != 2) {
+            throw omnetpp::cRuntimeError("Invalid interface for DelayReq TX timestamp.");
+        }
+
+        auto it = slaveRounds.find(roundId);
+        if (it == slaveRounds.end()) {
+            // The existing bounded history may have removed a very old
+            // round while its request was delayed in a queue.
+            EV_WARN << "Ignoring late DelayReq TX timestamp: ES=" << esId
+                    << ", round=" << roundId
+                    << ", interface=" << interfaceId
+                    << "\n";
+            return;
+        }
+
+        auto& state = it->second;
+        if (!state.delayReqQueued) {
+            throw omnetpp::cRuntimeError("DelayReq transmitted before being marked queued.");
+        }
+
+        const int index = interfaceId - 1;
+        if (state.hasT3[index]) {
+            throw omnetpp::cRuntimeError("Duplicate DelayReq TX timestamp for the same round and interface.");
+        }
+
+        state.t3Ticks[index] = ticks;
+        state.hasT3[index] = true;
+
+        EV_INFO << "PTP t3 stored: ES=" << esId
+                << ", round=" << roundId
+                << ", interface=" << interfaceId
+                << ", t3Ticks=" << ticks
+                << "\n";
+    }
 
     void Ptp::initialize(int stage)
     {

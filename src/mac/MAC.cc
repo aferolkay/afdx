@@ -22,6 +22,7 @@
 #include "statistics/NetworkStatistics.h"
 #include "messages/AFDXMessage_m.h"
 #include "messages/PtpMessage_m.h"
+#include "ptp/Ptp.h"
 #include "ptp/PtpTime.h"
 #include <cstdint>
 
@@ -258,6 +259,7 @@ namespace afdx {
         }
 
         timestampPtpSync(msg);
+        timestampPtpDelayReq(msg);
         send(msg, ethOutGate);
 
         // calculate inter-frame gap (12byte) and add it to the processing time
@@ -388,6 +390,53 @@ namespace afdx {
             << ", t1Ticks=" << sync->getT1Ticks()
             << ", t2Ticks=" << ticks
             << "\n";
+    }
+
+    void MAC::timestampPtpDelayReq(cMessage *msg)
+    {
+        if (!ptpTimestampingEnabled) {
+            return;
+        }
+
+        auto *frame = check_and_cast<AFDXMessage *>(msg);
+
+        if (frame->getEtherType() != 0x88F7)
+            return;
+
+        auto *request = check_and_cast<PtpMessage *>(frame);
+        if (request->getPtpMessageType() != PTP_DELAY_REQ)
+            return;
+
+        const int localEsId = getParentModule()->getIndex();
+        if (localEsId < 0 ||
+            request->getSenderId() != localEsId ||
+            request->getMasterId() < 0 ||
+            request->getMasterId() == localEsId) {
+            throw cRuntimeError("DelayReq timestamping must occur at the originating slave MAC.");
+        }
+
+        if (ptpInterfaceId != 1 && ptpInterfaceId != 2) {
+            throw cRuntimeError("Invalid local interface for DelayReq timestamping.");
+        }
+
+        if (request->getInterfaceId() != ptpInterfaceId) {
+            throw cRuntimeError("DelayReq transmit interface does not match the local MAC interface.");
+        }
+
+        const auto txClockTime = clock->getClockTime();
+        const uint32_t ticks = afdx::ptp::encodeTimestamp(txClockTime);
+
+        auto *ptpModule = check_and_cast<Ptp *>(getParentModule()->getSubmodule("ptp"));
+        ptpModule->recordDelayReqTx(request->getRoundId(), ptpInterfaceId, ticks);
+
+        EV_INFO << "PTP DelayReq TX: ES=" << localEsId
+                << ", MAC=" << getName()
+                << ", interface=" << ptpInterfaceId
+                << ", round=" << request->getRoundId()
+                << ", simulationTime=" << simTime()
+                << ", clockTime=" << txClockTime
+                << ", t3Ticks=" << ticks
+                << "\n";
     }
 
 

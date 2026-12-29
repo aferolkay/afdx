@@ -22,6 +22,8 @@ namespace afdx {
     public:
       ~Ptp() override;
 
+      void recordDelayReqTx(uint64_t roundId, int interfaceId, uint32_t t3Ticks);
+
     protected:
       int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
@@ -45,6 +47,9 @@ namespace afdx {
           uint32_t t2Ticks = 0;
           int interfaceId = -1;
           bool delayReqQueued = false;
+
+          uint32_t t3Ticks[2] = {};
+          bool hasT3[2] = {};
       };
 
       bool enabled = false;
