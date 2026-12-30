@@ -1,5 +1,7 @@
 #include "Ptp.h"
 
+#include <algorithm>
+
 #include "inet/clock/common/ClockEvent_m.h"
 #include "inet/clock/model/SettableClock.h"
 #include "inet/common/InitStages.h"
@@ -22,6 +24,13 @@ namespace afdx {
                 clock->cancelClockEvent(syncTimer);
 
             cancelAndDelete(syncTimer);
+        }
+
+        if (delayRespTimer != nullptr) {
+            if (delayRespTimer->getClock() != nullptr)
+                clock->cancelClockEvent(delayRespTimer);
+
+            cancelAndDelete(delayRespTimer);
         }
     }
 
@@ -54,23 +63,26 @@ namespace afdx {
             return;
         }
 
-        auto& timestamps = roundIt->second.slaves[slaveId];
-        const int index = interfaceId - 1;
+        auto& round = roundIt->second;
+        
+        if (round.responseQueued || clock->getClockTime() >= round.responseDeadline) {
+            EV_INFO << "Ignoring late DelayReq timestamp: slave=" << slaveId
+                    << ", round=" << roundId
+                    << ", interface=" << interfaceId
+                    << "\n";
 
-        // Preserve the first arrival if the same plane delivers
-        // another copy of this request.
-        if (timestamps.hasT4[index]) {
+            return;
+        }
+        
+        auto& timestamp = round.slaves[slaveId];
 
-            EV_ERROR << "Incoming duplicate DelayReq RX timestamp: slave="
-                     << slaveId
-                     << ", round=" << roundId
-                     << ", interface=" << interfaceId
-                     << "\n";
-            throw omnetpp::cRuntimeError("Duplicate DelayReq Rx on the same interface.");
+        if (timestamp.hasT4) {
+            /* The latter duplicate message */
+            return;
         }
 
-        timestamps.t4Ticks[index] = ticks;
-        timestamps.hasT4[index] = true;
+        timestamp.t4Ticks = ticks;
+        timestamp.hasT4 = true;
 
         EV_INFO << "PTP t4 stored: master=" << esId
                 << ", slave=" << slaveId
@@ -108,13 +120,13 @@ namespace afdx {
             throw omnetpp::cRuntimeError("DelayReq transmitted before being marked queued.");
         }
 
-        const int index = interfaceId - 1;
-        if (state.hasT3[index]) {
-            throw omnetpp::cRuntimeError("Duplicate DelayReq TX timestamp for the same round and interface.");
+        if (state.hasT3) {
+            /* The first duplicate message already filled */
+            return;
         }
 
-        state.t3Ticks[index] = ticks;
-        state.hasT3[index] = true;
+        state.t3Ticks = ticks;
+        state.hasT3 = true;
 
         EV_INFO << "PTP t3 stored: ES=" << esId
                 << ", round=" << roundId
@@ -167,6 +179,7 @@ namespace afdx {
 
             /* by this stage, clock initialization is complete */
             syncTimer = new inet::ClockEvent("ptpSyncTimer");
+            delayRespTimer = new inet::ClockEvent("ptpDelayRespTimer");
 
             nextSyncTime = clock->getClockTime() + syncInterval;
             clock->scheduleClockEventAt(nextSyncTime, syncTimer);
@@ -190,6 +203,12 @@ namespace afdx {
             return;
         }
 
+        if (delayRespTimer != nullptr && msg == delayRespTimer) {
+            sendDelayResp(responseRoundId);
+ 
+            return;
+        }
+
         if (msg->arrivedOn("in")) {
             auto *frame = omnetpp::check_and_cast<PtpMessage *>(msg);
 
@@ -205,6 +224,10 @@ namespace afdx {
                 case PTP_DELAY_REQ:
                     handleDelayReq(frame);
                     break;
+
+                case PTP_DELAY_RESP:
+                    handleDelayResp(frame);
+                    break;
                 
                 default:
                     throw omnetpp::cRuntimeError("PTP message type %d is not implemented yet.", frame->getPtpMessageType());
@@ -218,13 +241,21 @@ namespace afdx {
 
     void Ptp::sendSync()
     {
-        auto *frame = new PtpMessage("PTP-Sync");
-
+        if (delayRespTimer == nullptr || delayRespTimer->getClock() != nullptr) {
+            throw omnetpp::cRuntimeError("DelayResp timer is unavailable or a previous response is still pending.");
+        }
+        
         const uint64_t roundId = nextRoundId++;
-        masterRounds.emplace(roundId, MasterRoundState{});
+
+        MasterRoundState round;
+        round.responseDeadline = clock->getClockTime() + responseTimeout;
+        masterRounds.emplace(roundId,round);        
+        
         while (masterRounds.size() > 8) {
             masterRounds.erase(masterRounds.begin());
         }
+
+        auto *frame = new PtpMessage("PTP-Sync");
 
         frame->setPtpMessageType(PTP_SYNC);
         frame->setRoundId(roundId);
@@ -241,7 +272,8 @@ namespace afdx {
         frame->setBagValue(bag.dbl());
 
         /* Match TrafficPolicy's accounting: frame bytes + 8-byte preamble/SFD + 12-byte IFG. */
-        const double accountedBits = (syncFrameBytes + 20.0) * 8.0;
+        const int maximumFrameBytes = std::max(syncFrameBytes, computeDelayRespFrameBytes());
+        const double accountedBits = (maximumFrameBytes + 20.0) * 8.0;
 
         frame->setRho(accountedBits / bag.dbl());
         frame->setSigma(2.0 * accountedBits);
@@ -258,6 +290,9 @@ namespace afdx {
                 << ", clockTime=" << clock->getClockTime()
                 << "\n";
 
+        responseRoundId = roundId;
+        clock->scheduleClockEventAt(round.responseDeadline,delayRespTimer);
+                
         send(frame,"out");
     }
 
@@ -351,6 +386,37 @@ namespace afdx {
         delete frame;
     }
 
+    void Ptp::handleDelayResp(PtpMessage *frame)
+    {
+        if (masterRole) {
+            throw omnetpp::cRuntimeError("DelayResp delivered to the master");
+        }
+
+        if (frame->getMasterId() != masterId ||
+            frame->getSenderId() != masterId ||
+            frame->getVirtualLinkId() != syncVirtualLinkId) {
+            throw omnetpp::cRuntimeError("DelayResp from an unexpected master or VL");
+        }
+
+        const int count = getParentModule()->getVectorSize();
+        if (frame->getResponsesArraySize() != static_cast<size_t>(count)) {
+            throw omnetpp::cRuntimeError("DelayResp table size does not match the ES vector.");
+        }
+
+        if (esId < 0 || esId >= count) {
+            throw omnetpp::cRuntimeError("Local ES index is outside the DelayResp table.");
+        }
+
+        const auto& entry = frame->getResponses(esId);
+
+        EV_INFO << "PTP DelayResp received: ES=" << esId
+            << ", round=" << frame->getRoundId()
+            << ", t4ATicks=" << entry.t4Ticks
+            << "\n";
+
+        delete frame;
+    }
+
     void Ptp::sendDelayReq(uint64_t roundId)
     {
         if (masterRole) {
@@ -400,6 +466,110 @@ namespace afdx {
 
         state.delayReqQueued = true;
         send(frame, "out");
+    }
+
+    void Ptp::sendDelayResp(uint64_t roundId) 
+    {
+        if (!masterRole) {
+            throw omnetpp::cRuntimeError("Only master may send delayResp");
+        }
+
+        auto it = masterRounds.find(roundId);
+        if (it == masterRounds.end()) {
+            throw omnetpp::cRuntimeError("Cannot send DelayResp for unknown round");
+        }
+
+        auto& round = it->second;
+
+        if (round.responseQueued) {
+            return;
+        }
+
+        /* lock further operations on this round */
+        round.responseQueued = true;
+
+        const int count = getParentModule()->getVectorSize();
+        
+        auto *frame = new PtpMessage("PTP-DelayResp");
+
+        frame->setPtpMessageType(PTP_DELAY_RESP);
+        frame->setRoundId(roundId);
+        frame->setMasterId(masterId);
+        frame->setSenderId(esId);
+
+        frame->setVirtualLinkId(syncVirtualLinkId);
+        frame->setEquipmentId(esId);
+        frame->setByteLength(computeDelayRespFrameBytes());
+        frame->setSeqNum(0);
+
+        frame->setHasT1(false);
+        frame->setHasRxTimestamp(false);
+        frame->setTxInterfaceId(0);
+
+        frame->setResponsesArraySize(count);
+        for (int esId = 0; esId < count; esId++) {
+            PtpDelayResponseEntry entry; entry.t4Ticks = INVALID_TICK;
+
+            for (;;) {
+                if (esId == masterId) {
+                    break;
+                }
+
+                auto slaveIt = round.slaves.find(esId);
+                if (slaveIt == round.slaves.end()) {
+                    break;
+                }
+
+                const auto& timestamp = slaveIt->second;
+
+                if (timestamp.hasT4 == false) {
+                    break;
+                }
+
+                entry.t4Ticks = timestamp.t4Ticks;
+
+                break;
+            }
+
+            frame->setResponses(esId, entry);
+            
+            EV_INFO << "DelayResp entry: round=" << roundId
+                    << ", esId=" << esId
+                    << ", t4ATicks=" << entry.t4Ticks
+                    << "\n";
+        }
+
+        const int maximumFrameBytes =std::max(syncFrameBytes, computeDelayRespFrameBytes());
+        const double accountedBits = (maximumFrameBytes + 20.0) * 8.0;
+        frame->setRho(accountedBits / bag.dbl());
+        frame->setSigma(2.0 * accountedBits);
+        frame->setBagValue(bag.dbl());
+
+        NetworkStatistics::get(this)->recordSource(syncVirtualLinkId, frame->getCreationTime());
+
+        EV_INFO << "Queuing PTP DelayResp: round=" << roundId
+                << ", entries=" << count
+                << ", frameBytes=" << frame->getByteLength()
+                << ", clockTime=" << clock->getClockTime()
+                << "\n";
+
+        send(frame, "out");
+    }
+
+    int Ptp::computeDelayRespFrameBytes() const
+    {
+        constexpr size_t BYTES_ETH_HEADER_AND_FCS = 18;
+        constexpr int64_t BYTES_PTP_COMMON_HEADER = 1; /* Ptp Message Type */
+        constexpr size_t BYTES_ES_TIMESTAMP_ENTRY = 4;
+        
+        const int count = getParentModule()->getVectorSize(); /* # endsystems */
+        const int64_t bytes = BYTES_ETH_HEADER_AND_FCS + BYTES_PTP_COMMON_HEADER + count * BYTES_ES_TIMESTAMP_ENTRY;
+
+        if (count <= 0 || bytes > 1518) {
+            throw omnetpp::cRuntimeError("Aggregated DelayResp does not fit in one Ethernet frame.");
+        }
+
+        return static_cast<int>(std::max<int64_t>(64, bytes));
     }
 
     void Ptp::validityCheck()

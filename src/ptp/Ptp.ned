@@ -9,7 +9,7 @@ simple Ptp
         string clockModule = default("^.clock");
 
         double syncInterval @unit(s) = default(128ms);
-        double responseTimeout @unit(s) = default(10ms);
+        double responseTimeout @unit(s) = default(5ms);
 
         int syncVirtualLinkId = default(-1);
         int delayReqVirtualLinkId = default(-1);

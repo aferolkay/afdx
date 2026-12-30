@@ -10,13 +10,12 @@ enum PtpMessageType
     PTP_DELAY_RESP = 9;
 }
 
+cplusplus(h) {{
+    
+    inline constexpr uint32_t INVALID_TICK = 0xFFFFFFFF;
+}}
 struct PtpDelayResponseEntry
 {
-    int slaveId = -1;
-
-    // Zero is a valid timestamp, so validity is explicit.
-    bool valid = false;
-
     // Master's DELAY_REQ reception timestamp, in 10 ns ticks.
     uint32_t t4Ticks = 0;
 }

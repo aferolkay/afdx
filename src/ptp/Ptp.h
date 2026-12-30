@@ -37,8 +37,13 @@ namespace afdx {
     private:
       void sendSync();
       void sendDelayReq(uint64_t roundId);
+      void sendDelayResp(uint64_t roundId);
+
       void handleSync(PtpMessage *frame);
       void handleDelayReq(PtpMessage *frame);
+      void handleDelayResp(PtpMessage *frame);
+
+      int computeDelayRespFrameBytes() const;
 
       void validityCheck();
 
@@ -50,20 +55,22 @@ namespace afdx {
           int interfaceId = -1;
           bool delayReqQueued = false;
 
-          uint32_t t3Ticks[2] = {};
-          bool hasT3[2] = {};
+          uint32_t t3Ticks = 0;
+          bool hasT3 = false;
       };
 
       struct MasterSlaveTimestamps
       {
-          // Index 0 = plane A; index 1 = plane B.
-          uint32_t t4Ticks[2] = {};
-          bool hasT4[2] = {};
+          uint32_t t4Ticks = 0;
+          bool hasT4 = false;
       };
 
       struct MasterRoundState
       {
           std::map<int, MasterSlaveTimestamps> slaves;
+
+          inet::clocktime_t responseDeadline;
+          bool responseQueued = false;
       };
 
       std::map<uint64_t, MasterRoundState> masterRounds;
@@ -84,6 +91,9 @@ namespace afdx {
 
       inet::ClockEvent *syncTimer = nullptr;
       inet::clocktime_t nextSyncTime;
+
+      inet::ClockEvent *delayRespTimer = nullptr;
+      uint64_t responseRoundId = 0;
 
       uint64_t nextRoundId = 0;
 
