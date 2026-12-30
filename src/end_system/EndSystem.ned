@@ -21,6 +21,7 @@ import afdx.redundancy.RedundancyController;
 import afdx.ptp.Ptp;
 import inet.clock.model.SettableClock;
 import afdx.end_system.ReceiveDemultiplexer;
+import afdx.statistics.ClockRecorder;
 
 //
 // This module represents an EndSystem device in an AFDX network. It has two
@@ -41,6 +42,10 @@ module EndSystem
             initialOscillatorCompensation = default(0ppm);
             defaultOverdueClockEventHandlingMode = default("error");
             @display("p=30,110;i=block/timer");
+        }
+        clockRecorder: ClockRecorder {
+            clockModule = default("^.clock");
+            @display("p=105,110;i=block/table");
         }
         messageSource[messageCount]: Source_ext {
             @display("p=29.895533,33.396812,c,10,10");
