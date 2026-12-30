@@ -11,6 +11,7 @@
 #include "omnetpp/regmacros.h"
 
 #include "messages/PtpMessage_m.h"
+#include "ptp/PtpTime.h"
 #include "statistics/NetworkStatistics.h"
 
 namespace afdx {
@@ -406,12 +407,64 @@ namespace afdx {
         if (esId < 0 || esId >= count) {
             throw omnetpp::cRuntimeError("Local ES index is outside the DelayResp table.");
         }
+        
+        const uint64_t roundId = frame->getRoundId();
+        auto roundIt = slaveRounds.find(roundId);
+        if (roundIt == slaveRounds.end()) {
+            EV_WARN << "Ignoring DelayResp for unknown or expired round: "
+                    << "ES=" << esId
+                    << ", round=" << roundId
+                    << "\n";
+            delete frame;
+
+            return;
+        }
+
+        auto &state = roundIt->second;
+
+        if (state.delayRespReceived) {
+            EV_ERROR << "Latter duplicate DelayResp may arrived and this should happen! "
+                     << "ES=" << esId
+                     << ", round=" << roundId
+                     << "\n";
+            delete frame;
+            return;
+
+        }
+        state.delayRespReceived = true;
 
         const auto& entry = frame->getResponses(esId);
+        if (entry.t4Ticks == INVALID_TICK) {
+            EV_WARN << "DelayResp contains no t4 for this slave: ES="
+                    << esId
+                    << ", round=" << roundId
+                    << "\n";
 
-        EV_INFO << "PTP DelayResp received: ES=" << esId
-            << ", round=" << frame->getRoundId()
-            << ", t4ATicks=" << entry.t4Ticks
+            delete frame;
+            return;
+        }
+
+        if (!state.delayReqQueued || !state.hasT3) {
+            EV_ERROR << "Skipping incomplete PTP round: ES=" << esId
+                     << ", round=" << roundId << "\n";
+            delete frame;
+            
+            return;
+        }
+
+        state.t4Ticks = entry.t4Ticks;
+        state.hasT4 = true;
+
+        state.estimatedOffset = afdx::ptp::calculateOffset(
+            state.t1Ticks, 
+            state.t2Ticks, 
+            state.t3Ticks, 
+            state.t4Ticks);
+        state.hasOffset = true;
+
+        EV_INFO << "PTP offset calculated: ES=" << esId
+            << ", round=" << roundId
+            << ", offset=" << state.estimatedOffset
             << "\n";
 
         delete frame;

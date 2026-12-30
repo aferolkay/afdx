@@ -57,6 +57,14 @@ namespace afdx {
 
           uint32_t t3Ticks = 0;
           bool hasT3 = false;
+
+          uint32_t t4Ticks = 0;
+          bool hasT4 = false;
+
+          bool delayRespReceived = false;
+
+          inet::clocktime_t estimatedOffset = 0;
+          bool hasOffset = false;
       };
 
       struct MasterSlaveTimestamps
