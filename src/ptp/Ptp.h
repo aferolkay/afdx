@@ -26,6 +26,8 @@ namespace afdx {
       void recordDelayReqRx(uint64_t roundId, int slaveId, int interfaceId, uint32_t t4Ticks);
       void recordDelayReqTx(uint64_t roundId, int interfaceId, uint32_t t3Ticks);
 
+      uint64_t getClockGeneration() const { return clockGeneration; }
+
     protected:
       int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
@@ -44,6 +46,8 @@ namespace afdx {
       void handleDelayResp(PtpMessage *frame);
 
       int computeDelayRespFrameBytes() const;
+
+      void applyCalculatedOffset(uint64_t roundId);
 
       void validityCheck();
 
@@ -65,6 +69,9 @@ namespace afdx {
 
           inet::clocktime_t estimatedOffset = 0;
           bool hasOffset = false;
+
+          uint64_t clockGeneration = 0;
+          bool correctionApplied = false;
       };
 
       struct MasterSlaveTimestamps
@@ -114,6 +121,10 @@ namespace afdx {
       uint64_t lastAcceptedRound = 0;
 
       int delayReqFrameBytes = 64;
+
+      bool applyClockCorrection = false;
+
+      uint64_t clockGeneration = 0; /* increased whenever PTP module actually steps its clock */
   };
 
 } // namespace afdx

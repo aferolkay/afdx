@@ -48,4 +48,6 @@ message PtpMessage extends AFDXMessage
     // Local transmit instruction, not transmitted payload.
     // 0 = both enabled planes, 1 = A only, 2 = B only.
     int txInterfaceId = 0;
+
+    uint64_t rxClockGeneration = 0;
 }

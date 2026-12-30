@@ -152,6 +152,7 @@ namespace afdx {
             bag = par("bag");
             syncFrameBytes = par("syncFrameBytes").intValue();
             delayReqFrameBytes = par("delayReqFrameBytes").intValue();
+            applyClockCorrection = par("applyClockCorrection").boolValue();
             
             esId = getParentModule()->getIndex();
             masterRole = (esId == masterId);
@@ -331,10 +332,21 @@ namespace afdx {
             return;
         }
 
+        if (frame->getRxClockGeneration() != clockGeneration) {
+            EV_WARN << "Ignoring Sync captured before the latest clock step: ES="
+                    << esId
+                    << ", round=" << frame->getRoundId()
+                    << "\n";
+
+            delete frame;
+            return;
+        }
+
         SlaveRoundState state;
         state.t1Ticks = frame->getT1Ticks();
         state.t2Ticks = frame->getRxTimestampTicks();
         state.interfaceId = rxInterface;
+        state.clockGeneration = clockGeneration;
 
         slaveRounds.emplace(roundId, state);
         haveAcceptedRound = true;
@@ -422,6 +434,16 @@ namespace afdx {
 
         auto &state = roundIt->second;
 
+        if (state.clockGeneration != clockGeneration) {
+            EV_WARN << "Ignoring DelayResp from before the latest clock step: ES="
+                    << esId
+                    << ", round=" << roundId
+                    << "\n";
+
+            delete frame;
+            return;
+        }
+
         if (state.delayRespReceived) {
             EV_ERROR << "Latter duplicate DelayResp may arrived and this should happen! "
                      << "ES=" << esId
@@ -448,7 +470,7 @@ namespace afdx {
             EV_ERROR << "Skipping incomplete PTP round: ES=" << esId
                      << ", round=" << roundId << "\n";
             delete frame;
-            
+
             return;
         }
 
@@ -466,6 +488,10 @@ namespace afdx {
             << ", round=" << roundId
             << ", offset=" << state.estimatedOffset
             << "\n";
+
+        if (applyClockCorrection) {
+            applyCalculatedOffset(roundId);
+        }
 
         delete frame;
     }
@@ -624,6 +650,62 @@ namespace afdx {
 
         return static_cast<int>(std::max<int64_t>(64, bytes));
     }
+
+    void Ptp::applyCalculatedOffset(uint64_t roundId)
+    {
+        if (!enabled || masterRole) {
+            throw omnetpp::cRuntimeError("Clock correction requires an enabled slave.");
+        }
+
+        auto it = slaveRounds.find(roundId);
+        if (it == slaveRounds.end()) {
+            throw omnetpp::cRuntimeError("Cannot apply correction for an unknown round.");
+        }
+
+        auto& state = it->second;
+        if (state.correctionApplied) {
+            return;
+        }
+
+        if (!state.hasOffset || !state.hasT3 || !state.hasT4) {
+            throw omnetpp::cRuntimeError("Cannot apply correction with incomplete timestamps");
+        }
+
+        if (state.clockGeneration != clockGeneration) {
+            return;
+        }
+
+        if (!haveAcceptedRound || roundId != lastAcceptedRound) {
+            EV_WARN << "Not applying an older round's offset: ES=" << esId
+                    << ", round=" << roundId << "\n";
+            
+            return;
+        }
+
+        const auto before = clock->getClockTime();
+        const auto requestedTime = before - state.estimatedOffset;
+
+        const auto compensation = inet::ppm(clock->getOscillatorCompensation().toPpm());
+
+        clock->setClockTime(requestedTime, compensation, false);
+        state.correctionApplied = true;
+
+        const auto after = clock->getClockTime();
+        if (after != before) {
+            clockGeneration++;
+        }
+
+        EV_INFO << "PTP clock correction: ES=" << esId
+                << ", round=" << roundId
+                << ", estimatedOffset=" << state.estimatedOffset
+                << ", before=" << before
+                << ", requested=" << requestedTime
+                << ", after=" << after
+                << ", appliedChange=" << (after - before)
+                << ", clockGeneration=" << clockGeneration
+                << "\n";
+    }
+
 
     void Ptp::validityCheck()
     {

@@ -382,6 +382,9 @@ namespace afdx {
         sync->setHasRxTimestamp(true);
         sync->setRxInterfaceId(ptpInterfaceId);
 
+        auto *ptpModule = check_and_cast<Ptp *>(getParentModule()->getSubmodule("ptp"));
+        sync->setRxClockGeneration(ptpModule->getClockGeneration());
+
         EV_INFO << "PTP Sync RX start: ES=" << localEsId
             << ", MAC=" << getName()
             << ", interface=" << ptpInterfaceId

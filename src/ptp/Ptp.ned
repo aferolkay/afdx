@@ -21,6 +21,8 @@ simple Ptp
         int syncFrameBytes = default(64);
         int delayReqFrameBytes = default(64);
 
+        bool applyClockCorrection = default(false);
+
         @class(Ptp);
         @display("i=block/timer");
 
