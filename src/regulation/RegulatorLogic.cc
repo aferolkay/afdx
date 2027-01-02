@@ -40,6 +40,8 @@ namespace afdx {
         maxFramesStored = par("maxVLIDQueueSize");
 
         clock = inet::getModuleFromPar<inet::IClock>(par("clockModule"), this);
+
+        bagRegulationEnabled = par("bagRegulationEnabled").boolValue();
     }
 
     void RegulatorLogic::handleMessage(cMessage *msg)
@@ -87,6 +89,11 @@ namespace afdx {
         auto afdxMessage = check_and_cast<AFDXMessage*>(msg);
         
         afdxMessage->setRegLogEntryTime(simTime());
+
+        if (!bagRegulationEnabled) {
+            send(msg, "out");
+            return;
+        }
 
         const int vlId = afdxMessage->getVirtualLinkId();
         const double bag = afdxMessage->getBagValue();

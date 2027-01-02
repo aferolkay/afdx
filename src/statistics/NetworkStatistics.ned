@@ -9,10 +9,12 @@ simple NetworkStatistics
         @class(NetworkStatistics);
         @display("i=block/table");
         @signal[sourceCreationTime*](type=double);
+        @signal[sourceCreationLocalTime*](type=double);
         @signal[bagWaitTime*](type=simtime_t);
         @signal[endSystemLatency*](type=simtime_t);
         @signal[schedulingLatency*](type=simtime_t);
         @signal[endToEndLatency*](type=simtime_t);
+        @signal[phyStartLocalTime*](type=double);
         @signal[switchQueueingTime*](type=simtime_t);
         @signal[queueLengthBits*](type=double);
         @signal[queueDrops*](type=long);

@@ -16,6 +16,8 @@ simple RegulatorLogic
     string clockModule = default("^.clock");        // The path to the clock module. The default value is a
                                                     // relative path to the clock module in the parent module.
     int maxVLIDQueueSize = default(1000);
+    bool bagRegulationEnabled = default(true);
+
     gates:
         input in[];
         output out;

@@ -28,6 +28,8 @@ class NetworkStatistics : public omnetpp::cSimpleModule
     static SwitchPort locateSwitchPort(omnetpp::cModule *module);
 
     void recordSource(int vl, omnetpp::simtime_t creationTime);
+    void recordSourceLocalTime(int vl, double localTimeSeconds);
+    void recordPhyStartLocalTime(int vl, double localTimeSeconds);
     void recordBagWait(int vl, omnetpp::simtime_t duration);
     void recordEndSystemLatency(int vl, omnetpp::simtime_t total, omnetpp::simtime_t scheduling);
     void recordReception(int vl, int receiver, omnetpp::simtime_t duration);

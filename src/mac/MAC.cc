@@ -260,6 +260,15 @@ namespace afdx {
 
         timestampPtpSync(msg);
         timestampPtpDelayReq(msg);
+
+        // Record the corrected local clock at actual transmission start.
+        // Use plane A, consistently with the existing latency statistics.
+        if (0 == strcmp(getName(), "macA")) {
+            const auto *frame = check_and_cast<AFDXMessage *>(msg);
+
+            NetworkStatistics::get(this)->recordPhyStartLocalTime(frame->getVirtualLinkId(), clock->getClockTime().dbl());
+        }
+
         send(msg, ethOutGate);
 
         // calculate inter-frame gap (12byte) and add it to the processing time

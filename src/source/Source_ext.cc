@@ -9,6 +9,7 @@
 #include "omnetpp/cexception.h"
 #include "omnetpp/csimplemodule.h"
 #include "omnetpp/simtime_t.h"
+#include "statistics/NetworkStatistics.h"
 
 namespace afdx {
 
@@ -42,7 +43,7 @@ namespace afdx {
 
             if (timeSyncAware) {
                 /* necessary to eliminate packets burst that may arise in generated in [oldClock,newClock] */
-                generationTimer->setOverdueClockEventHandlingMode(inet::SKIP);
+                generationTimer->setOverdueClockEventHandlingMode(inet::EXECUTE);
                 
                 check_and_cast<omnetpp::cComponent *>(clock)->subscribe(inet::ClockBase::timeChangedSignal, this);
             }
@@ -100,8 +101,13 @@ namespace afdx {
         msg->setPriority(par("jobPriority").intValue());
         msg->setPacketLength(par("packetLength").intValue());
         msg->setPartitionId(par("partitionId").intValue());
+        
+        // Each source connects to the marshaller with the same array index.
+        auto *marshaller = getParentModule()->getSubmodule("afdxMarshall", getIndex());
+        const int vl = marshaller->par("virtualLinkId").intValue();
+        NetworkStatistics::get(this)->recordSourceLocalTime(vl, clock->getClockTime().dbl());
+        
         this->jobCounter++;
-
         return msg;
     }
 

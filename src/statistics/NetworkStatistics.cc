@@ -103,6 +103,16 @@ void NetworkStatistics::recordSource(int vl, simtime_t creationTime)
     sample("sourceCreationTime", vlDimension(vl), "timestamp", creationTime.dbl());
 }
 
+void NetworkStatistics::recordSourceLocalTime(int vl, double localTimeSeconds)
+{
+    sample("sourceCreationLocalTime", vlDimension(vl), "timestamp", localTimeSeconds);
+}
+
+void NetworkStatistics::recordPhyStartLocalTime(int vl, double localTimeSeconds)
+{
+    sample("phyStartLocalTime", vlDimension(vl), "timestamp", localTimeSeconds);
+}
+
 void NetworkStatistics::recordBagWait(int vl, simtime_t value)
 {
     duration("bagWaitTime", vlDimension(vl), value);
