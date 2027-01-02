@@ -99,6 +99,7 @@ namespace afdx {
       int syncVirtualLinkId = -1;
       int delayReqVirtualLinkId = -1;
     
+      inet::clocktime_t offset;
       inet::clocktime_t syncInterval;
       inet::clocktime_t responseTimeout;
     
@@ -106,6 +107,9 @@ namespace afdx {
 
       inet::ClockEvent *syncTimer = nullptr;
       inet::clocktime_t nextSyncTime;
+
+      inet::ClockEvent *delayReqTimer = nullptr;
+      uint64_t pendingRequestRoundId = 0;
 
       inet::ClockEvent *delayRespTimer = nullptr;
       uint64_t responseRoundId = 0;

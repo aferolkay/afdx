@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "inet/clock/common/ClockEvent_m.h"
+#include "inet/clock/contract/ClockTime.h"
 #include "inet/clock/model/SettableClock.h"
 #include "inet/common/InitStages.h"
 #include "inet/common/ModuleAccess.h"
@@ -25,6 +26,12 @@ namespace afdx {
                 clock->cancelClockEvent(syncTimer);
 
             cancelAndDelete(syncTimer);
+        }
+
+        if (delayReqTimer != nullptr) {
+            if (delayReqTimer->getClock() != nullptr)
+                clock->cancelClockEvent(delayReqTimer);
+            cancelAndDelete(delayReqTimer);
         }
 
         if (delayRespTimer != nullptr) {
@@ -143,6 +150,7 @@ namespace afdx {
             enabled = par("enabled").boolValue();
             masterId = par("masterId").intValue();
 
+            offset = par("offset");
             syncInterval = par("syncInterval");
             responseTimeout = par("responseTimeout"); 
 
@@ -175,7 +183,9 @@ namespace afdx {
 
         if (stage == inet::INITSTAGE_APPLICATION_LAYER) {
             
-            if (!enabled || !masterRole) {
+            if (!enabled) return;
+            if (!masterRole) {
+                delayReqTimer = new inet::ClockEvent("ptpDelayReqTimer");
                 return;
             }
 
@@ -183,7 +193,13 @@ namespace afdx {
             syncTimer = new inet::ClockEvent("ptpSyncTimer");
             delayRespTimer = new inet::ClockEvent("ptpDelayRespTimer");
 
-            nextSyncTime = clock->getClockTime() + syncInterval;
+            inet::clocktime_t startTime = syncInterval + offset;
+            
+            if (startTime < clock->getClockTime()) {
+                throw omnetpp::cRuntimeError("Initial clock time can't be larger than any VL's offset.");
+            }
+            
+            nextSyncTime = startTime;
             clock->scheduleClockEventAt(nextSyncTime, syncTimer);
         }
     }
@@ -208,6 +224,11 @@ namespace afdx {
         if (delayRespTimer != nullptr && msg == delayRespTimer) {
             sendDelayResp(responseRoundId);
  
+            return;
+        }
+
+        if (delayReqTimer != nullptr && msg == delayReqTimer) {
+            sendDelayReq(pendingRequestRoundId);
             return;
         }
 
@@ -365,7 +386,15 @@ namespace afdx {
 
         delete frame;
 
-        sendDelayReq(roundId);
+        if (offset > 0) {
+            if (delayReqTimer->getClock() != nullptr)
+                clock->cancelClockEvent(delayReqTimer);
+            pendingRequestRoundId = roundId;
+            clock->scheduleClockEventAfter(offset, delayReqTimer);
+        }
+        else {
+            sendDelayReq(roundId);
+        }
     }
 
     void Ptp::handleDelayReq(PtpMessage *frame)
@@ -711,6 +740,8 @@ namespace afdx {
     {
         if (esId < 0)                           throw omnetpp::cRuntimeError("PTP requires an indexed EndSystem parent module");
         if (masterId < 0)                       throw omnetpp::cRuntimeError("masterId must be nonnegative.");
+        if (offset < 0 && offset != -1)         throw omnetpp::cRuntimeError("offset must be nonnegative or -1s for legacy timing.");
+        if (!masterRole && offset >= responseTimeout) throw omnetpp::cRuntimeError("Slave offset must be below responseTimeout.");
         if (syncInterval <= 0)                  throw omnetpp::cRuntimeError("syncInterval must be positive.");
         if (responseTimeout <= 0)               throw omnetpp::cRuntimeError("responseTimeout must be positive.");
         if (responseTimeout >= syncInterval)    throw omnetpp::cRuntimeError("responseTimeout must be smaller than syncInterval.");

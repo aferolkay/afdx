@@ -8,6 +8,9 @@ simple Ptp
         int masterId = default(0);
         string clockModule = default("^.clock");
 
+        // Master: first Sync release delay. Slave: request delay after receiving Sync.
+        // Negative retains the legacy first-Sync delay of one syncInterval.
+        double offset @unit(s) = default(-1s);
         double syncInterval @unit(s) = default(128ms);
         double responseTimeout @unit(s) = default(5ms);
 
